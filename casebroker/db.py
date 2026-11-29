@@ -2651,8 +2651,35 @@ def release_in_use(conn, build: str, now: int | None = None) -> str | None:
 
 def _set_target(conn, build: str | None, by: str | None, now: int) -> None:
     """Point the fleet at a build and remember where it was: what a roll back
-    returns to. Two targets in a row toggle, which is what "back" means."""
+    returns to. Two targets in a row toggle, which is what "back" means.
+
+    A canary is a worker AHEAD of the fleet, and its override wins over the
+    fleet's target (node_release). So an override on either end of a move ends
+    with it: one on the build the fleet now targets has been promoted with it,
+    and one on the build the fleet leaves would hold that worker there. Only
+    Promote used to clear one, and only its own: on 2026-11-29 the panel read
+    "5 workers seen in 24 h: 5 on target · 5 canaries" -- the whole fleet pinned
+    to the target by overrides, where a Roll back would have moved none of them
+    and the kill switch would have blocked the very build all five were held on.
+    Re-setting the same target clears them too, so an operator who sees
+    canaries on the target can clear them in one call. A canary on any OTHER
+    build stays: it is still testing something.
+    """
     current = _setting(conn, "target_build")
+    ends = sorted({b for b in (current, build) if b})
+    if ends:
+        marks = ",".join("?" * len(ends))
+        held = conn.execute(
+            "SELECT worker_id, target_build FROM workers WHERE target_build IN (%s)"
+            " ORDER BY worker_id" % marks, ends).fetchall()
+        if held:
+            conn.execute("UPDATE workers SET target_build = NULL, target_set_at = NULL"
+                         " WHERE target_build IN (%s)" % marks, ends)
+            for r in held:
+                _event(conn, None, by, "worker-target", "%s -> (fleet): %s %s" % (
+                    r["worker_id"], r["target_build"],
+                    "is the fleet's target" if r["target_build"] == build
+                    else "is the target the fleet left"), now)
     if build == current:
         return
     if current:
