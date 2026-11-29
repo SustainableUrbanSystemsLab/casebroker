@@ -145,6 +145,82 @@ def test_rolling_back_returns_to_the_target_before_and_can_block_the_one_left(ad
     assert refused.status_code == 426
 
 
+NEXT = "1.14.0.827+cccccccc"
+
+
+def _fleet_on(conn, build, *workers):
+    for w in workers:
+        db.lease(conn, w, build=build, platform="win-x64", now=T0)
+    for b in (OLD, NEW, NEXT):
+        db.register_release(conn, b, "win-x64", "f.exe", SHA, by="ada", now=T0)
+
+
+def told(conn, worker, running):
+    """What the broker tells `worker`, running `running`, to run: (target, canary)."""
+    r = db.node_release(conn, worker, "win-x64", running, now=T0 + 500)
+    return r["target_build"], r["canary"]
+
+
+def test_setting_the_fleet_to_its_canaries_build_ends_their_overrides(conn):
+    """Every worker made a canary on the new build, then the fleet set to it with
+    Set target rather than Promote: the panel read "5 on target · 5 canaries", and
+    a Roll back would have moved none of them -- an override wins over the fleet."""
+    _fleet_on(conn, OLD, "a", "b", "c")
+    db.set_target(conn, OLD, by="ada", now=T0)
+    for w in ("a", "b"):
+        db.set_worker_target(conn, w, NEW, by="ada", now=T0 + 10)
+    db.set_worker_target(conn, "c", NEXT, by="ada", now=T0 + 10)
+    db.set_target(conn, NEW, by="ada", now=T0 + 20)
+    assert db.list_releases(conn, now=T0 + 30)["fleet"]["canaries"] == 1, "only c, which tests NEXT"
+    db.roll_back(conn, by="ada", now=T0 + 40)
+    assert told(conn, "a", NEW) == (OLD, False)
+    assert told(conn, "b", NEW) == (OLD, False)
+    # The control: a canary on a build the move did not touch is still testing it.
+    assert told(conn, "c", NEXT) == (NEXT, True)
+    said = [r["detail"] for r in conn.execute(
+        "SELECT detail FROM events WHERE event = 'worker-target' ORDER BY id").fetchall()]
+    assert f"a -> (fleet): {NEW} is the fleet's target" in said
+
+
+def test_the_kill_switch_moves_a_worker_pinned_to_the_build_it_blocks(admin):
+    """The state already in a database: an override that names the target. The
+    kill switch blocked that build and left the worker held on it -- refused
+    every case, and told to stay."""
+    for w in ("a", "b"):
+        admin.post("/v1/lease", headers=W, json={"worker_id": w, "build": NEW, "platform": "win-x64"})
+    publish(admin, OLD, "win-x64")
+    publish(admin, NEW, "win-x64")
+    admin.put("/v1/releases/target", json={"build": OLD})
+    admin.put("/v1/releases/target", json={"build": NEW})
+    assert admin.put("/v1/workers/a/target", json={"build": NEW}).status_code == 200
+    assert admin.get("/v1/releases").json()["fleet"]["canaries"] == 1
+    r = admin.post("/v1/releases/rollback", json={"block": True})
+    assert r.status_code == 200, r.text
+    assert (r.json()["blocked_builds"], r.json()["fleet"]["canaries"]) == ([NEW], 0)
+    q = {"platform": "win-x64", "build": NEW}
+    for w in ("a", "b"):
+        got = admin.get("/v1/node/release", headers=W, params={"worker_id": w, **q}).json()
+        assert (got["target_build"], got["canary"], got["blocked"]) == (OLD, False, True), w
+
+
+def test_a_move_forward_or_the_same_target_again_clears_overrides_on_either_end(conn):
+    _fleet_on(conn, NEW, "a", "b", "c")
+    db.set_target(conn, NEW, by="ada", now=T0)
+    db.set_worker_target(conn, "a", NEW, by="ada", now=T0 + 10)    # pinned to the target
+    db.set_worker_target(conn, "b", NEXT, by="ada", now=T0 + 10)   # a real canary
+    # Set target again, on the same build: the one-call clean-up. Nothing else moves.
+    db.set_target(conn, NEW, by="ada", now=T0 + 20)
+    assert worker_row(conn, "a", "target_build", "target_set_at") == (None, None)
+    assert worker_row(conn, "b", "target_build") == (NEXT,)
+    assert db.list_releases(conn, now=T0 + 30)["previous_target"] is None, "not a move"
+    # Forward: a pin on the build the fleet leaves would have held its worker there.
+    db.set_worker_target(conn, "a", NEW, by="ada", now=T0 + 40)
+    db.set_target(conn, OLD, by="ada", now=T0 + 50)
+    assert told(conn, "a", NEW) == (OLD, False)
+    assert told(conn, "b", NEW) == (NEXT, True)
+    assert told(conn, "c", NEW) == (OLD, False)
+
+
 def test_the_target_history_is_in_the_audit_trail(conn):
     db.register_release(conn, OLD, "win-x64", "f", SHA, by="ada", now=T0)
     db.set_target(conn, OLD, by="ada", now=T0)

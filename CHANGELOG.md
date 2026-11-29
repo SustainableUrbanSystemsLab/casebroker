@@ -8,6 +8,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.46] - 2026-11-29
+
+### Fixed
+
+- Ended canary overrides when the fleet's target moves on or off their build.
+  A worker's own `target_build` wins over the fleet's target, and only *Promote*
+  ever cleared one, and only its own. The panel read *5 workers seen in 24 h: 5 on
+  target · 5 canaries*: every worker held on the target by its own override, so
+  *Roll back* would have moved none of them, and the kill switch would have blocked
+  the build all five were held on, leaving them refused every case. Setting the
+  target, promoting, rolling back and the kill switch now clear the overrides that
+  name the build left or the build arrived at (one `worker-target` event each). A
+  canary on any other build stays. *Set target* on the current build clears the
+  stale overrides without moving the fleet.
+
 ## [0.49.45] - 2026-11-19
 
 ## [0.49.44] - 2026-11-12

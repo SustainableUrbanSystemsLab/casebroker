@@ -15,7 +15,7 @@ release share, the node runs it only if it hashes to what an admin registered.
 | --- | --- |
 | **build** | `version+commit`, as in `1.14.0.827+e044a147`. The product version is the same for every push to `dev`, so the commit is what tells two nodes apart. `E3D version --json` prints it. Builds are **named, never ordered**: a roll back is just another target. |
 | **release** | one build's file for one platform (`win-x64`, `linux-x64`, `osx-arm64`), registered with its sha256. The broker serves the file once it has been uploaded (`stored` in the catalog); see [The files](#the-files). |
-| **target** | the build the fleet should be on. A worker's own `target_build` overrides it: the canary. |
+| **target** | the build the fleet should be on. A worker's own `target_build` overrides it: the canary. Any change of the fleet's target (set, promote, roll back, kill switch) clears the overrides naming the build it leaves or the one it lands on; a canary on any other build stays. |
 | **apply** | when a node switches: `case` (after the case in flight), `direction` (after the wind direction being solved; `--resume` skips solved ones), `now` (the case is given back). |
 | **drain** | no new case for this worker; the one in flight finishes; it may still resume its own. |
 | **blocked** | a build refused new cases at every lease (426). `require_build` refuses workers that declare none. |
@@ -58,7 +58,14 @@ release share, the node runs it only if it hashes to what an admin registered.
    five cases — *worse than &lt;previous&gt;* when it is.
 5. **Promote.** The *Promote* button beside the canary, or
    `casebroker release promote <worker>`: the override is cleared and the
-   fleet's target set, in one call that cannot be left half done.
+   fleet's target set, in one call that cannot be left half done. *Set target*
+   on the canary's build does the same, for every canary on it: a canary is a
+   worker AHEAD of the fleet, and an override wins over the target, so one left
+   naming the target would hold its worker there through a roll back. The panel
+   once read *5 on target · 5 canaries* — the whole fleet held that way, where
+   *Roll back* would have moved nobody and the kill switch would have blocked the
+   build all five were held on. *Set target* on the build the fleet is already on
+   clears such overrides without moving anything.
 6. **Watch the line.** *12 workers seen in 24 h: 9 on target · 2 behind
    (1 stuck, 1 cannot update by themselves) · 1 undeclared.* Each badge on the
    Build column says why.
@@ -66,6 +73,7 @@ release share, the node runs it only if it hashes to what an admin registered.
    (`casebroker release rollback`). The **kill switch** (`--block`, the button
    beside it) also refuses the build being left to every node at its next
    lease — for a build that has to stop now, not at each node's next ask.
+   Either one clears a canary override that names the build being left.
 
 ## What the Build column says
 
