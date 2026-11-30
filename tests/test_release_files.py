@@ -429,3 +429,39 @@ def test_hidden_means_hidden_even_on_a_button():
     assert "[hidden] { display: none !important; }" in DASH
     i = DASH.index("function renderReleases(")
     assert '$("relRollbackBtn").hidden = !back;' in DASH[i:i + 4000]
+
+
+def test_release_upload_succeeds_when_part_store_is_at_max_bytes(tmp_path, monkeypatch):
+    """A part store full of case archives (CASEBROKER_PARTS_MAX_GB) must not block CI
+    from uploading a ~535 MB node release; disk reserve_bytes still protects the volume."""
+    monkeypatch.setenv("CASEBROKER_PARTS_RESERVE_GB", "0")
+    # 1 byte max_bytes: any case part upload would get 507, yet a release upload lands.
+    app = create_app(db_path=str(tmp_path / "full.sqlite"), tokens=[], readonly_tokens=[],
+                     parts_dir=str(tmp_path / "parts"))
+    app.state.parts.max_bytes = 1
+    admin = TestClient(app)
+    assert admin.post("/v1/auth/setup", json={"username": "ada", "password": PW}).status_code == 200
+    content = _register(admin, B1)
+    assert _upload(admin, B1, content)["state"] == "stored"
+    assert app.state.parts.has(_sha(content))
+
+
+def test_targeting_or_promoting_an_unstored_build_is_refused_unless_forced(app, admin):
+    """When the broker has a part store and live workers on a platform, pointing them at
+    a registered build whose file was never uploaded (or was swept) refuses with 409."""
+    h = _machine(admin, "lin-1")
+    node = TestClient(app)
+    assert node.post("/v1/lease", headers=h, json={"worker_id": "lin-1", "build": B1, "platform": "linux-x64"}).status_code == 200
+    _register(admin, B2, "linux-x64")
+
+    r = admin.put("/v1/releases/target", json={"build": B2})
+    assert r.status_code == 409 and "not held by this broker" in r.json()["detail"]
+    r_canary = admin.put("/v1/workers/lin-1/target", json={"build": B2})
+    assert r_canary.status_code == 409 and "not held by this broker" in r_canary.json()["detail"]
+
+    # Force allows falling back to a release share...
+    assert admin.put("/v1/workers/lin-1/target", json={"build": B2, "force": True}).status_code == 200
+    # ...and promoting that canary still enforces the stored-file guard unless forced.
+    r_prom = admin.post("/v1/releases/promote", json={"worker_id": "lin-1"})
+    assert r_prom.status_code == 409 and "not held by this broker" in r_prom.json()["detail"]
+    assert admin.post("/v1/releases/promote", json={"worker_id": "lin-1", "force": True}).status_code == 200

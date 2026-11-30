@@ -351,3 +351,45 @@ def test_the_deployed_commit_is_reported_beside_the_version(tmp_path, monkeypatc
     assert c.get("/v1/status", headers=W).json()["commit"] == "e044a147"
     monkeypatch.setenv("CASEBROKER_COMMIT", "abcdef0123")
     assert c.get("/healthz").json()["commit"] == "abcdef01", "an explicit setting outranks the platform's"
+
+
+def test_node_release_updates_build_stays_live_and_records_new_worker_failure(conn):
+    """A node blocked on /v1/lease or unfit after updating still reports its new build
+    via /v1/node/release, stays counted as live after 24 h of asks, and a SLURM job's
+    first-time node-release sync failure is recorded instead of silently dropped."""
+    db.lease(conn, "box-1", build=OLD, platform="win-x64", now=T0)
+    db.register_release(conn, NEW, "win-x64", "f.exe", SHA, by="ada", now=T0)
+    db.set_target(conn, NEW, by="ada", now=T0)
+
+    # Box switched to NEW, then hit unfit before ever calling /v1/lease again; 25 h later
+    # last_seen is past 24 h, yet release_asked_at keeps it live in list_releases().
+    db.node_release(conn, "box-1", "win-x64", NEW, unfit="disk full", now=T0 + 90_000)
+    assert worker_row(conn, "box-1", "build", "platform") == (NEW, "win-x64")
+    fleet = db.list_releases(conn, now=T0 + 90_010)["fleet"]
+    assert (fleet["workers"], fleet["on_target"], fleet["behind"]) == (1, 1, 0)
+
+    # A brand-new SLURM job (never leased) reporting a sync failure gets a worker row
+    # and an update-failed audit event instead of being dropped.
+    db.node_release(conn, "phoenix-999-0", "linux-x64", OLD, failed_build=NEW,
+                    failed_reason="could not run", state="sync failed", now=T0 + 90_020)
+    assert NEW in worker_row(conn, "phoenix-999-0", "update_failed")[0]
+
+
+def test_unsupervised_node_reporting_not_started_by_supervisor_counts_as_cannot_update(conn):
+    db.lease(conn, "slurm-1", build=OLD, platform="linux-x64", now=T0)
+    db.register_release(conn, NEW, "linux-x64", "E3D", SHA, by="ada", now=T0)
+    db.set_target(conn, NEW, by="ada", now=T0)
+    db.node_release(conn, "slurm-1", "linux-x64", OLD,
+                    state="not started by `E3D node`, so it will not switch by itself", now=T0 + 5)
+    fleet = db.list_releases(conn, now=T0 + 10)["fleet"]
+    assert (fleet["behind"], fleet["cannot_update"]) == (1, 1)
+
+
+def test_promote_canary_enforces_platform_gaps_unless_forced(admin):
+    admin.post("/v1/lease", headers=W, json={"worker_id": "win", "build": OLD, "platform": "win-x64"})
+    admin.post("/v1/lease", headers=W, json={"worker_id": "mac", "build": OLD, "platform": "osx-arm64"})
+    publish(admin, NEW, "win-x64")
+    assert admin.put("/v1/workers/win/target", json={"build": NEW}).status_code == 200
+    r = admin.post("/v1/releases/promote", json={"worker_id": "win"})
+    assert r.status_code == 409 and "osx-arm64" in r.json()["detail"]
+    assert admin.post("/v1/releases/promote", json={"worker_id": "win", "force": True}).status_code == 200

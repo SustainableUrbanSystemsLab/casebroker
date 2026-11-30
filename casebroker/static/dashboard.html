@@ -9043,7 +9043,7 @@
       "/v1/releases/" + encodeURIComponent(el.dataset.relRemove), { method: "DELETE" }, "Removed"));
     document.querySelectorAll("[data-rel-promote]").forEach((el) => el.onclick = () => {
       if (!window.confirm(`Promote ${el.dataset.relPromote}'s build to the whole fleet?`)) return;
-      releaseCall("/v1/releases/promote", jsonBody("POST", { worker_id: el.dataset.relPromote }), "Promoted");
+      releaseCallForcing("/v1/releases/promote", { worker_id: el.dataset.relPromote }, "Promoted", "POST");
     });
     document.querySelectorAll("[data-rel-worker]").forEach((el) => el.onchange = () => releaseCallForcing(
       "/v1/workers/" + encodeURIComponent(el.dataset.relWorker) + "/target",
@@ -9071,12 +9071,12 @@
   /// A PUT the broker may refuse because a live platform has no file for the
   /// build: the refusal is shown, and the operator may insist. The insistence
   /// is a second call with force, never a default.
-  async function releaseCallForcing(path, body, said) {
-    try { await userCall(path, jsonBody("PUT", body)); showToast(said); }
+  async function releaseCallForcing(path, body, said, method = "PUT") {
+    try { await userCall(path, jsonBody(method, body)); showToast(said); }
     catch (e) {
-      if (/no file for|does not know/.test(e.message)
+      if (/no file for|does not know|not held by this broker/.test(e.message)
           && window.confirm(e.message + "\n\nSet it anyway and leave those workers behind?")) {
-        try { await userCall(path, jsonBody("PUT", { ...body, force: true })); showToast(said); }
+        try { await userCall(path, jsonBody(method, { ...body, force: true })); showToast(said); }
         catch (e2) { showToast(e2.message); }
       } else {
         showToast(e.message);

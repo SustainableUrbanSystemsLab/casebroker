@@ -327,6 +327,7 @@ class PolicyIn(BaseModel):
 
 class PromoteIn(BaseModel):
     worker_id: str = Field(min_length=1, max_length=200)
+    force: bool = False
 
 
 class RollbackIn(BaseModel):
@@ -2242,6 +2243,52 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
                 freed += bool(store.remove(sha))
         return {"removed": removed, "files_removed": freed}
 
+    def _unstored_platforms(build: str | None, worker_id: str | None = None) -> list[str]:
+        """Live platforms (or one worker's platform) whose registered file for `build`
+        is not held in the broker's part store. Empty when this broker has no store."""
+        if store is None or not build:
+            return []
+        used = db.live_platforms(conn, worker_id=worker_id)
+        if not used:
+            return []
+        missing: list[str] = []
+        for platform in sorted(used):
+            row = db.release_row(conn, build, platform)
+            if row is not None and _held(row["sha256"]) is None:
+                missing.append(platform)
+        return missing
+
+    def _guard_target(build: str, *, worker_id: str | None = None, force: bool = False) -> None:
+        if not any(r["build"] == build for r in db.list_releases(conn)["releases"]):
+            raise HTTPException(409, f"{build} has no published file; register it first")
+        # ...and a file for every platform the LIVE fleet (or this canary) runs on,
+        # or the nodes on the missing one would be told to move and could not.
+        gaps = db.platform_gaps(conn, build, worker_id=worker_id)
+        if gaps and not force:
+            if worker_id is not None:
+                raise HTTPException(409, f"{build} has no file for {gaps[0]}, which {worker_id} "
+                                         "runs on; register one, or pass force=true")
+            raise HTTPException(
+                409, f"{build} has no file for {', '.join(gaps)}, which live workers "
+                     "run on; register one, or pass force=true to leave them behind")
+        unstored = _unstored_platforms(build, worker_id=worker_id)
+        if unstored and not force:
+            who = f"{worker_id} runs on" if worker_id is not None else "live workers run on"
+            raise HTTPException(
+                409, f"{build} is not held by this broker for {', '.join(unstored)}, which {who}; "
+                     "upload it first, or pass force=true to rely on a release share")
+        if worker_id is None:
+            # ...and it has to KNOW the recipes the queue holds, or every node on
+            # it would refuse those cases at the lease. Checked only when some
+            # worker on that build has said what it knows.
+            lacks = db.recipe_gaps(conn, build)
+            if lacks and not force:
+                raise HTTPException(
+                    409, f"{build} does not know "
+                         + ", ".join(f"{g['recipe']} ({g['cases']} queued)" for g in lacks)
+                         + "; every node on it would refuse those cases. Pass force=true to "
+                           "point the fleet at it anyway")
+
     @app.put("/v1/releases/target")
     def set_release_target(body: TargetIn, user=OperatorAuth) -> dict[str, Any]:
         """Point the whole fleet at a build (or, with build=null, at nothing).
@@ -2255,25 +2302,8 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
                 _admin_for(user, "switching nodes now (it gives the case in flight back)")
             db.set_setting(conn, "target_apply", body.apply, by=user["username"])
         if "build" in body.model_fields_set:
-            if body.build and not any(r["build"] == body.build for r in db.list_releases(conn)["releases"]):
-                raise HTTPException(409, f"{body.build} has no published file; register it first")
-            # ...and a file for every platform the LIVE fleet runs on, or the
-            # nodes on the missing one would be told to move and could not.
-            gaps = db.platform_gaps(conn, body.build) if body.build else []
-            if gaps and not body.force:
-                raise HTTPException(
-                    409, f"{body.build} has no file for {', '.join(gaps)}, which live workers "
-                         "run on; register one, or pass force=true to leave them behind")
-            # ...and it has to KNOW the recipes the queue holds, or every node on
-            # it would refuse those cases at the lease. Checked only when some
-            # worker on that build has said what it knows.
-            lacks = db.recipe_gaps(conn, body.build) if body.build else []
-            if lacks and not body.force:
-                raise HTTPException(
-                    409, f"{body.build} does not know "
-                         + ", ".join(f"{g['recipe']} ({g['cases']} queued)" for g in lacks)
-                         + "; every node on it would refuse those cases. Pass force=true to "
-                           "point the fleet at it anyway")
+            if body.build:
+                _guard_target(body.build, force=body.force)
             db.set_target(conn, body.build, by=user["username"])
         return _catalog()
 
@@ -2305,6 +2335,12 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
     @app.post("/v1/releases/promote")
     def promote_canary(body: PromoteIn, user=OperatorAuth) -> dict[str, Any]:
         """The canary's build becomes the fleet's target, in one call."""
+        exists, build = db.worker_target(conn, body.worker_id)
+        if not exists:
+            raise HTTPException(404, f"no worker named {body.worker_id!r}")
+        if not build:
+            raise HTTPException(409, f"{body.worker_id} is not a canary: it follows the fleet")
+        _guard_target(build, force=body.force)
         try:
             db.promote_canary(conn, body.worker_id, by=user["username"])
         except KeyError:
@@ -2338,12 +2374,8 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
     @app.put("/v1/workers/{worker_id}/target")
     def set_worker_target(worker_id: str, body: TargetIn, user=OperatorAuth) -> dict[str, Any]:
         """The canary: move ONE worker to a build, ahead of the fleet."""
-        if body.build and not any(r["build"] == body.build for r in db.list_releases(conn)["releases"]):
-            raise HTTPException(409, f"{body.build} has no published file; register it first")
-        gaps = db.platform_gaps(conn, body.build, worker_id=worker_id) if body.build else []
-        if gaps and not body.force:
-            raise HTTPException(409, f"{body.build} has no file for {gaps[0]}, which {worker_id} "
-                                     "runs on; register one, or pass force=true")
+        if body.build:
+            _guard_target(body.build, worker_id=worker_id, force=body.force)
         if not db.set_worker_target(conn, worker_id, body.build, by=user["username"]):
             raise HTTPException(404, f"no worker named {worker_id!r}")
         return {"worker_id": worker_id, "target_build": body.build}
@@ -2831,7 +2863,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         if state == "verifying":
             return {"state": "verifying", "offset": size}
         try:
-            offset = st.admit(sha, size)
+            offset = st.admit(sha, size, enforce_max=False)
         except partstore.PartStoreError as exc:
             raise _refused(exc)
         if offset == size:
@@ -2876,7 +2908,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
             raise HTTPException(422, "the chunk is empty")
         sha = row["sha256"]
         try:
-            await anyio.to_thread.run_sync(st.admit, sha, size)
+            await anyio.to_thread.run_sync(lambda: st.admit(sha, size, enforce_max=False))
             new = await anyio.to_thread.run_sync(st.append, sha, size, offset, [body])
         except partstore.PartStoreError as exc:
             raise _refused(exc)

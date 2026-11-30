@@ -8,6 +8,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.48] - 2026-11-29
+
+### Fixed
+
+- Hardened node release uploads, targeting guards, and live worker visibility:
+  - Release binary uploads now bypass `CASEBROKER_PARTS_MAX_GB` (while still enforcing `reserve_bytes`), so a full case part store can no longer reject new `E3D` releases with `507`.
+  - `PUT /v1/releases/target`, `PUT /v1/workers/{worker_id}/target`, and `POST /v1/releases/promote` now share the same target guard: enforcing platform gaps, missing release blobs on live platforms (`409` unless `force=true`), and recipe gaps; the dashboard Promote button handles force-confirm prompts.
+  - `_live_workers()` now includes workers active on `release_asked_at` so `426`-blocked and preflight-`unfit` nodes remain visible in release status, platform-gap checks, and release GC.
+  - `POST /v1/node-release` now records `failed_build` on first-seen worker IDs, updates `build`/`platform` on existing rows even when a node cannot lease, preserves existing `update_failed` state across restarts, and `list_releases()` counts unsupervised nodes reporting `"not started by ..."` under `cannot_update`.
+
 ## [0.49.47] - 2026-11-29
 
 ## [0.49.46] - 2026-11-29

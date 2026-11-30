@@ -174,11 +174,17 @@ class PartStore:
 
     # -- writing -----------------------------------------------------------------
 
-    def admit(self, sha256: str, size: int) -> int:
+    def admit(self, sha256: str, size: int, *, enforce_max: bool = True) -> int:
         """Whether an upload of ``size`` bytes may start or go on; returns the offset
         to send from. Refuses (507) when what is still to come would cut into the
         reserve -- checked at every call, so an upload that started with room and
-        lost it stops at its next chunk, not at a full disk."""
+        lost it stops at its next chunk, not at a full disk.
+
+        ``enforce_max=False`` is for node release binaries (~535 MB per build,
+        self-pruned to ``CASEBROKER_RELEASE_KEEP_BUILDS``): a part store that
+        reached ``CASEBROKER_PARTS_MAX_GB`` with case archives must not lock CI
+        out of publishing a node update, while ``reserve_bytes`` still protects
+        the host volume."""
         sha = self.check_sha(sha256)
         if size is None or size <= 0:
             raise PartStoreError(422, "bytes must be the part's size, more than 0")
@@ -195,7 +201,7 @@ class PartStore:
         if free - still < self.reserve_bytes:
             raise PartStoreError(507, "the part store is full", free_bytes=free,
                                  reserve_bytes=self.reserve_bytes, needed_bytes=still)
-        if self.max_bytes is not None:
+        if enforce_max and self.max_bytes is not None:
             u = self._usage_cached()
             if u.bytes + u.incoming_bytes + still > self.max_bytes:
                 raise PartStoreError(507, "the part store is at its size limit",

@@ -2469,11 +2469,14 @@ STUCK_AFTER = {"now": 30 * 60, "direction": 4 * 3600, "case": 12 * 3600}
 
 
 def _live_workers(conn, now: int):
-    """Seen in the last 24 h: the same fleet /v1/status shows."""
+    """Seen in the last 24 h: the same fleet /v1/status shows -- including nodes
+    that only called /v1/node/release (unfit or blocked on /v1/lease)."""
+    cutoff = now - 86400
     return conn.execute(
         "SELECT worker_id, build, platform, target_build, target_set_at, update_failed,"
-        " release_asked_at, last_seen FROM workers WHERE last_seen > ?",
-        (now - 86400,)).fetchall()
+        " update_state, release_asked_at, last_seen FROM workers"
+        " WHERE last_seen > ? OR release_asked_at > ?",
+        (cutoff, cutoff)).fetchall()
 
 
 @_locked
@@ -2562,7 +2565,8 @@ def list_releases(conn, now: int | None = None) -> dict[str, Any]:
             summary["on_target"] += 1
             continue
         summary["behind"] += 1
-        if not r["release_asked_at"]:
+        unsupervised = bool(r["update_state"] and "not started by" in r["update_state"].lower())
+        if not r["release_asked_at"] or unsupervised:
             summary["cannot_update"] += 1
         since = r["target_set_at"] if r["target_build"] else since_fleet
         if since and now - since > STUCK_AFTER.get(apply, STUCK_AFTER["case"]):
@@ -2616,6 +2620,16 @@ def recipe_gaps(conn, build: str) -> list[dict[str, Any]]:
 
 
 @_locked
+def live_platforms(conn, worker_id: str | None = None, now: int | None = None) -> set[str]:
+    """Platforms of the live workers -- or of ONE worker."""
+    now = now or _now()
+    if worker_id is not None:
+        w = conn.execute("SELECT platform FROM workers WHERE worker_id = ?", (worker_id,)).fetchone()
+        return {w["platform"]} if w and w["platform"] else set()
+    return {r["platform"] for r in _live_workers(conn, now) if r["platform"]}
+
+
+@_locked
 def platform_gaps(conn, build: str, worker_id: str | None = None,
                   now: int | None = None) -> list[str]:
     """Platforms of the live workers -- or of ONE worker -- that `build` has no
@@ -2624,11 +2638,7 @@ def platform_gaps(conn, build: str, worker_id: str | None = None,
     now = now or _now()
     have = {r["platform"] for r in conn.execute(
         "SELECT platform FROM releases WHERE build = ?", (build,)).fetchall()}
-    if worker_id is not None:
-        w = conn.execute("SELECT platform FROM workers WHERE worker_id = ?", (worker_id,)).fetchone()
-        used = {w["platform"]} if w and w["platform"] else set()
-    else:
-        used = {r["platform"] for r in _live_workers(conn, now) if r["platform"]}
+    used = live_platforms(conn, worker_id=worker_id, now=now)
     return sorted(used - have)
 
 
@@ -2690,6 +2700,13 @@ def _set_target(conn, build: str | None, by: str | None, now: int) -> None:
 @_locked
 def set_target(conn, build: str | None, by: str | None = None, now: int | None = None) -> None:
     _set_target(conn, build, by, now or _now())
+
+
+@_locked
+def worker_target(conn, worker_id: str) -> tuple[bool, str | None]:
+    """``(exists, target_build)`` for one worker."""
+    w = conn.execute("SELECT target_build FROM workers WHERE worker_id = ?", (worker_id,)).fetchone()
+    return (False, None) if w is None else (True, w["target_build"])
 
 
 @_locked
@@ -2808,21 +2825,41 @@ def node_release(conn, worker_id: str, platform: str | None, build: str | None,
     if cpu is not None and not (math.isfinite(cpu) and -0.5 <= cpu <= 100.5):
         cpu = None
     unfit = (unfit or "").strip()[:300] or None
-    if unfit:
+    if (unfit or failed_build) and len(worker_id) <= 200:
         conn.execute(
             "INSERT INTO workers(worker_id, first_seen, last_seen, build, platform)"
             " VALUES (?,?,?,?,?) ON CONFLICT(worker_id) DO NOTHING",
             (worker_id, now, now, build, platform))
     w = conn.execute(
-        "SELECT drain, drain_reason, target_build, update_failed, unfit FROM workers WHERE worker_id = ?",
+        "SELECT drain, drain_reason, target_build, update_failed, unfit,"
+        " build, platform, prev_build, build_changed_at, build_flips"
+        " FROM workers WHERE worker_id = ?",
         (worker_id,)).fetchone()
     canary = bool(w and w["target_build"])
     target = (w["target_build"] if canary else None) or _setting(conn, "target_build")
     if w is not None:
+        # Keep build and platform current even when the node never reaches /v1/lease
+        # (blocked with 426, or unfit after switching builds).
+        if build and (w["build"] or None) != build:
+            conn.execute("UPDATE workers SET build = ? WHERE worker_id = ?", (build, worker_id))
+            _note_build_change(conn, worker_id, w, build, now)
+        if platform and (w["platform"] or None) != platform:
+            conn.execute("UPDATE workers SET platform = ? WHERE worker_id = ?", (platform, worker_id))
         # A node that rolled itself back says so with every ask; recorded (and
-        # audited) once per failure, and forgotten the moment it is on target.
-        said = ("%s: %s" % (failed_build, (failed_reason or "could not be started")[:300])
-                if failed_build else None)
+        # audited) once per failure, and forgotten the moment it is on target or
+        # the target moves on. On a node's very first ask after restarting back
+        # onto the old build, it has not yet heard `target_build` and sends no
+        # `failed_build` or `state`: keep the existing failure for that same
+        # target instead of clearing and re-emitting a duplicate event on ask 2.
+        if failed_build:
+            said = "%s: %s" % (failed_build, (failed_reason or "could not be started")[:300])
+        elif not target or target == build:
+            said = None
+        elif (not state and w["update_failed"]
+              and w["update_failed"].startswith(target + ":")):
+            said = w["update_failed"]
+        else:
+            said = None
         if said != w["update_failed"]:
             conn.execute("UPDATE workers SET update_failed = ? WHERE worker_id = ?", (said, worker_id))
             if said:
