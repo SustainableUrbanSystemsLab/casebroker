@@ -17,9 +17,12 @@ anything outside the broker's own API:
   holds for a cluster are listed after the workers -- *job 4711 · Queued · behind
   higher-priority jobs · starts ~Sat 13:57* -- from the cluster's queue report, since a job
   that has not started has never called the broker.
-  A worker's list icon opens every case it took; a **cluster's chip** opens every case any of
-  that cluster's jobs took (`#cluster=Phoenix`), including jobs that ended and left the table --
-  one row per case, naming the job that last touched it.
+  A worker's list icon opens every case it took; a **cluster's chip**, or its name on a fleet
+  card, opens every case any of that cluster's jobs took (`#cluster=Phoenix`), including jobs
+  that ended and left the table -- one row per case, naming the job that last touched it. A job
+  counts if it declared the cluster in any letter case or its id is under `phoenix-` / `ice-`,
+  so PACE jobs from the retired Python worker, and from E3D builds that declared no cluster,
+  are on the page too.
 - a browsable, paginated, filterable case list — click a row to expand every
   field the broker holds on it: state, split, LCZ, attempts, **which machine
   produced it** (worker/host/cluster, from the runner's own report at

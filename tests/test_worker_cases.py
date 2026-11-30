@@ -115,6 +115,42 @@ def test_a_cluster_lists_the_cases_of_every_one_of_its_jobs(tmp_path):
     assert [r["case_id"] for r in c.get("/v1/clusters/ICE/cases").json()["cases"]] == [ice["case_id"]]
 
 
+def test_a_pace_cluster_counts_its_jobs_however_they_named_the_cluster(tmp_path):
+    """PACE's history has three spellings of one pool: an E3D node's --cluster
+    Phoenix, the retired Python worker's SLURM_CLUSTER_NAME (lowercase), and an
+    E3D build from before --cluster, which declared none. Every one of those jobs
+    leased as phoenix-<job>. Matched as spelled, the page showed the first only."""
+    c = _client(tmp_path)
+    _posted(c, 6)
+    e3d = _take_on(c, "phoenix-301", "Phoenix")
+    python = _take_on(c, "phoenix-4711-3", "phoenix")
+    unnamed = _take_on(c, "phoenix-302", None)
+    ice = _take_on(c, "ice-55", "ICE")
+    desk = _take_on(c, "phoenixlab-ws", None)          # no dash: a machine's own name, not a job
+    puma = _take_on(c, "yang-24315048-0", "Puma")
+    for name in ("Phoenix", "phoenix", "PHOENIX"):
+        body = c.get(f"/v1/clusters/{name}/cases").json()
+        got = {r["case_id"] for r in body["cases"]}
+        assert got == {e3d["case_id"], python["case_id"], unnamed["case_id"]}, name
+        assert body["cluster"]["workers"] == 3
+    assert {r["case_id"] for r in c.get("/v1/clusters/ICE/cases").json()["cases"]} == {ice["case_id"]}
+    assert {r["case_id"] for r in c.get("/v1/clusters/ice/cases").json()["cases"]} == {ice["case_id"]}
+    assert desk["case_id"] not in {r["case_id"] for r in c.get("/v1/clusters/Phoenix/cases").json()["cases"]}
+    # A cluster whose jobs are not named after it is found by what it declared.
+    assert [r["case_id"] for r in c.get("/v1/clusters/Puma/cases").json()["cases"]] == [puma["case_id"]]
+
+
+def test_a_cluster_name_is_not_a_pattern(tmp_path):
+    """The prefix is compared as text: a '_' or '%' in a name matches only itself."""
+    c = _client(tmp_path)
+    _posted(c, 2)
+    _take_on(c, "pace-ice-9", None)
+    _take_on(c, "pace_ice-9", None)
+    got = c.get("/v1/clusters/pace_ice/cases").json()
+    assert [r["worker_id"] for r in got["cases"]] == ["pace_ice-9"]
+    assert c.get("/v1/clusters/p%25/cases").status_code == 404
+
+
 def test_a_case_handed_from_one_job_to_the_next_is_one_row(tmp_path):
     """A chunk hand-off or a preemption releases the case and the next job takes it:
     the cluster's page shows the case once, with the last job's word and every take."""

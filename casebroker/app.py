@@ -2377,7 +2377,8 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         """Every case any of a cluster's jobs took: the worker page for a whole
         SLURM pool, whose jobs each lease under an id of their own and leave the
         Workers table a day after they end. ``cluster`` is the name its nodes
-        declare (``--cluster Phoenix``), as the Workers table shows it."""
+        declare (``--cluster Phoenix``), in any letter case; a job whose id is
+        under ``<cluster>-`` counts too, whatever it declared (db.cluster_cases)."""
         out = db.cluster_cases(conn, cluster, outcome=outcome, limit=limit, offset=offset)
         if out is None:
             raise HTTPException(404, f"no worker has declared the cluster {cluster!r}")

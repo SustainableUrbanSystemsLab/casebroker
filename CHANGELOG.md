@@ -8,6 +8,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.50] - 2026-11-30
+
+### Changed
+- **A PACE cluster's page finds every one of its jobs, however each named the cluster.** Phoenix
+  has been declared as `Phoenix` (E3D's `--cluster`), as `SLURM_CLUSTER_NAME`'s spelling (the
+  retired Python worker), and not at all (an E3D build from before `--cluster`); every one of
+  those jobs leased as `phoenix-<job>`, and ICE's as `ice-<job>`. Matched as spelled, the page
+  showed the first kind only. A worker now counts if it declared the cluster in any letter case
+  or its id is under `<cluster>-` -- the rule a cluster credential already claims its jobs by.
+  The prefix is compared as text, so a `_` in a name is not a wildcard.
+- **The Worker Fleet cards open their cluster's page too**, and merge one cluster's spellings
+  into one card: the fleet table keeps a retired reporter's row for good, which drew a second,
+  stale Phoenix card. The fresher queue report is the one a card shows.
+
 ## [0.49.49] - 2026-11-30
 
 ### Added

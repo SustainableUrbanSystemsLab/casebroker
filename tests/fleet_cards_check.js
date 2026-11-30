@@ -83,5 +83,19 @@ cards = fleetCards([{ worker_id: 'a', cluster: null, current_case: null, last_se
                     { worker_id: 'b', cluster: null, current_case: null, last_seen: NOW - 300 }], [], NOW);
 check('offline boundary matches the table', [cards[0].idle, cards[0].offline], [1, 1]);
 
+// One cluster, two spellings: E3D's --cluster Phoenix and the retired reporter's lowercase
+// row, which the fleet table keeps for good. One card, the live worker's spelling, and the
+// queue from the fresher report whichever order the two arrive in.
+for (const fleet of [
+  [{ cluster: 'Phoenix', queued: 4, running: 2, age_seconds: 60 }, { cluster: 'phoenix', queued: 20, running: 0, age_seconds: 86400 * 40 }],
+  [{ cluster: 'phoenix', queued: 20, running: 0, age_seconds: 86400 * 40 }, { cluster: 'Phoenix', queued: 4, running: 2, age_seconds: 60 }],
+]) {
+  cards = fleetCards([{ worker_id: 'phoenix-4711', cluster: 'Phoenix', current_case: 'v2-1', last_seen: NOW - 10 }], fleet, NOW);
+  check('one card per cluster, any case', cards.map(c => [c.name, c.working, c.queued, c.stale, c.cluster]),
+        [['Phoenix', 1, 4, false, true]]);
+}
+cards = fleetCards([{ worker_id: 'ws', cluster: null, current_case: null, last_seen: NOW - 10 }], [], NOW);
+check('the workstations card is not a cluster', !!cards[0].cluster, false);
+
 console.log(bad === 0 ? 'fleet strip: all cases agree' : `${bad} mismatches`);
 process.exit(bad === 0 ? 0 : 1);

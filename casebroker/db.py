@@ -5817,29 +5817,49 @@ def cluster_cases(conn, cluster: str, outcome: str | None = None,
     A cluster job leases under a worker id of its own (``phoenix-<job>``,
     ``ice-<job>``), so a pool's cases were spread over hundreds of one-shift
     worker rows, each drawer showing a few, and a job that ended more than a day
-    ago was gone from the Workers table with its cases. Membership is the
-    ``cluster`` a node declares with every lease (``--cluster Phoenix``), which
-    the workers table keeps for every id it has ever seen. One row per case: the
+    ago was gone from the Workers table with its cases. One row per case: the
     last thing the trail says about ANY of the cluster's workers and that case,
     so a case handed from one job to the next (a chunk hand-off, a preemption and
     ``--requeue``) is one row, its ``worker_id`` the job that said it, and
     ``takes`` every lease the pool made of it.
 
-    None when no worker ever declared that cluster, so the route can say 404.
-    Matched exactly, as the node spelled it: the Workers table shows that spelling.
+    A worker is the cluster's by EITHER of two marks, because PACE's history has
+    both and neither alone finds every case:
+
+    * the ``cluster`` it declared with its lease, in any letter case. E3D nodes
+      say ``--cluster Phoenix`` / ``--cluster ICE``; the retired Python worker
+      said ``SLURM_CLUSTER_NAME`` on Phoenix, whatever the scheduler spelled it,
+      and an E3D build from before ``--cluster`` said nothing at all;
+    * its id under the cluster's own prefix, ``phoenix-`` or ``ice-``: every job
+      script on both clusters has named its jobs that way, and it is the rule a
+      cluster credential already claims them by (app._may_lease_as).
+
+    The prefix is compared with SUBSTR, not LIKE, so a ``_`` or ``%`` in a name
+    is a character and not a wildcard. None when neither mark finds a worker or
+    a trail, so the route can say 404.
     """
+    name = cluster.lower()
+    stem = name + "-"
     agg = conn.execute(
-        "SELECT COUNT(*) n, MIN(first_seen) first_seen, MAX(last_seen) last_seen"
-        " FROM workers WHERE cluster = ?", (cluster,)).fetchone()
-    if not agg["n"]:
-        return None
+        "SELECT COUNT(*) n, MIN(first_seen) first_seen, MAX(last_seen) last_seen FROM workers"
+        " WHERE LOWER(cluster) = ? OR SUBSTR(LOWER(worker_id), 1, ?) = ?",
+        (name, len(stem), stem)).fetchone()
     # 5 min: the dashboard's own line between Active and Offline (workerCondition).
-    live = conn.execute("SELECT COUNT(*) n FROM workers WHERE cluster = ? AND last_seen > ?",
-                        (cluster, _now() - 300)).fetchone()["n"]
-    out = _trail_cases(conn, "worker_id IN (SELECT worker_id FROM workers WHERE cluster = ?)",
-                       [cluster], outcome, limit, offset) or _trail_cases_empty(limit, offset)
+    live = conn.execute(
+        "SELECT COUNT(*) n FROM workers WHERE (LOWER(cluster) = ? OR SUBSTR(LOWER(worker_id), 1, ?) = ?)"
+        " AND last_seen > ?", (name, len(stem), stem, _now() - 300)).fetchone()["n"]
+    # On the trail itself as well as through the workers table, so a job's events
+    # count even where its worker row says another cluster or none.
+    out = _trail_cases(
+        conn, "(SUBSTR(LOWER(worker_id), 1, ?) = ?"
+              " OR worker_id IN (SELECT worker_id FROM workers WHERE LOWER(cluster) = ?))",
+        [len(stem), stem, name], outcome, limit, offset)
+    if not agg["n"] and out is None:
+        return None
+    out = out or _trail_cases_empty(limit, offset)
     return {"cluster": {"cluster": cluster, "workers": agg["n"], "live": live,
-                        "first_seen": agg["first_seen"], "last_seen": agg["last_seen"]},
+                        "first_seen": agg["first_seen"], "last_seen": agg["last_seen"],
+                        "matches": f"declared {cluster} (any case), or an id under {stem}"},
             **out}
 
 
