@@ -56,7 +56,7 @@ named by its sha256. One-time setup:
 
 **Capacity, measured 2026-10-06.** A case is ~8.5 GB of parts: the mesh ~185 MB, each
 of 32 directions ~260 MB. 5,000 cases are ~42 TB; this volume had a few TB free. The
-compose file caps the store at 1.5 TB and keeps 500 GB of the volume free whatever
+compose file caps the store at 1.5 TB and keeps 100 GB of the volume free whatever
 happens, so it holds the first ~170 complete cases. Past that a node is told 507,
 keeps the part in its own done folder and asks again an hour later: nothing is lost
 while that machine keeps its disk, but the broker is the only copy that leaves a node

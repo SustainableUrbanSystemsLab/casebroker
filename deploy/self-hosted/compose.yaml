@@ -77,7 +77,7 @@ services:
       # part in its own done folder, and asks again an hour later.
       CASEBROKER_PARTS_DIR: /parts
       CASEBROKER_PARTS_MAX_GB: ${CASEBROKER_PARTS_MAX_GB:-1500}
-      CASEBROKER_PARTS_RESERVE_GB: ${CASEBROKER_PARTS_RESERVE_GB:-500}
+      CASEBROKER_PARTS_RESERVE_GB: ${CASEBROKER_PARTS_RESERVE_GB:-100}
       # Which kinds to keep: mesh, direction, archive. Meshes and archives of every
       # case fit in ~1 TB; the directions are what does not.
       CASEBROKER_PARTS_KEEP: ${CASEBROKER_PARTS_KEEP:-mesh,direction,archive}
