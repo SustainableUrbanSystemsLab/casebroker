@@ -39,6 +39,8 @@ const views = [
   { settings: 'sharing', storage: true, dataset: true },
   { worker: 'AR-256GB' },
   { worker: 'AR-256GB', outcome: 'quarantined' },
+  { cluster: 'Phoenix' },
+  { cluster: 'Phoenix', outcome: 'failed' },
   { state: 'leased', offset: 25, storage: true },
 ];
 for (const v of views) {
@@ -124,3 +126,12 @@ assert.deepStrictEqual(parse('#worker=w1&outcome=%3Cscript%3E'), { worker: 'w1' 
 assert.deepStrictEqual(parse('#outcome=failed'), {}, 'an outcome without a worker names nothing');
 assert.deepStrictEqual(parse('#worker=' + 'x'.repeat(129)), {}, 'a worker id longer than the broker allows is dropped');
 console.log('worker route ok');
+
+// -- the same drawer, for every job of a cluster --------------------------------------------
+assert.deepStrictEqual(parse('#cluster=Phoenix&outcome=quarantined'), { cluster: 'Phoenix', outcome: 'quarantined' });
+assert.deepStrictEqual(parse('#worker=phoenix-4711&cluster=Phoenix'), { worker: 'phoenix-4711' }, 'one drawer: a worker named wins');
+assert.strictEqual(routeHash({ worker: 'phoenix-4711', cluster: 'Phoenix' }), '#worker=phoenix-4711', 'and a route that names both writes the worker');
+assert.deepStrictEqual(parse('#cluster=' + 'x'.repeat(129)), {}, 'a cluster name longer than the broker allows is dropped');
+assert.deepStrictEqual(parse('#cluster=a%0Ab'), {}, 'a control character drops it');
+assert.strictEqual(routeHash({ cluster: 'PACE ICE' }), '#cluster=PACE%20ICE');
+console.log('cluster route ok');

@@ -533,6 +533,30 @@ def test_a_burst_drains_its_worker_and_reopen_refunds_pending_over_a_real_connec
         tidy.execute("DELETE FROM events WHERE event = 'drain' AND detail LIKE ?", (w + ":%",))
 
 
+def test_a_clusters_cases_are_read_across_its_jobs_over_a_real_connection():
+    """cluster_cases on the production engine: the trail of every worker whose
+    declared cluster matches, through an IN (subquery) and a GROUP BY. Nothing is
+    left pending -- a later test that leases whatever is pending would take it."""
+    recipe = prefix("r-cluster")
+    seed(3, "cluster", recipe=recipe)
+    phx, ice = prefix("Phoenix"), prefix("ICE")
+    conn = fresh_conn()
+    a = db.lease(conn, prefix("phx-1"), 1, 900, cluster=phx, recipes=[recipe])[0]
+    b = db.lease(conn, prefix("phx-2"), 1, 900, cluster=phx, recipes=[recipe])[0]
+    i = db.lease(conn, prefix("ice-1"), 1, 900, cluster=ice, recipes=[recipe])[0]
+    assert db.complete(conn, a.lease_id, "file:///pgtest-cluster")
+    assert db.fail(conn, b.lease_id, "degenerate " + RUN, retryable=False)
+    out = db.cluster_cases(fresh_conn(), phx)
+    by = {r["case_id"]: r for r in out["cases"]}
+    assert set(by) == {a.case_id, b.case_id} and i.case_id not in by
+    assert by[a.case_id]["outcome"] == "done" and by[a.case_id]["worker_id"] == prefix("phx-1")
+    assert by[b.case_id]["outcome"] == "quarantined" and by[b.case_id]["worker_id"] == prefix("phx-2")
+    assert out["cluster"]["workers"] == 2 and out["total"] == 2
+    assert out["errors"][0]["error"] == "degenerate " + RUN
+    assert db.cluster_cases(fresh_conn(), phx, outcome="done")["total"] == 1
+    assert db.cluster_cases(fresh_conn(), prefix("nowhere")) is None
+
+
 @scratch_only
 def test_the_release_catalog_and_target_roundtrip():
     """Fleet-wide settings: only ever written against a throwaway Postgres -- the

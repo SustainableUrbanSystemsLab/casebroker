@@ -2371,6 +2371,18 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
             raise HTTPException(404, f"no worker named {worker_id!r}")
         return out
 
+    @app.get("/v1/clusters/{cluster}/cases", dependencies=[ReadAuth])
+    def cluster_cases(cluster: str, outcome: str | None = Query(None, max_length=32),
+                      limit: int = 50, offset: int = 0) -> dict[str, Any]:
+        """Every case any of a cluster's jobs took: the worker page for a whole
+        SLURM pool, whose jobs each lease under an id of their own and leave the
+        Workers table a day after they end. ``cluster`` is the name its nodes
+        declare (``--cluster Phoenix``), as the Workers table shows it."""
+        out = db.cluster_cases(conn, cluster, outcome=outcome, limit=limit, offset=offset)
+        if out is None:
+            raise HTTPException(404, f"no worker has declared the cluster {cluster!r}")
+        return out
+
     @app.put("/v1/workers/{worker_id}/target")
     def set_worker_target(worker_id: str, body: TargetIn, user=OperatorAuth) -> dict[str, Any]:
         """The canary: move ONE worker to a build, ahead of the fleet."""

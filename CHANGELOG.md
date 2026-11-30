@@ -8,6 +8,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.49] - 2026-11-30
+
+### Added
+- **A cluster's page: every case any of its jobs took.** A SLURM pool's jobs each lease under an
+  id of their own (`phoenix-<job>`, `ice-<job>`), so a cluster's cases were spread over hundreds of
+  one-shift worker drawers, and a job that ended more than a day ago left the Workers table with
+  its cases. The Cluster chip in the Workers table (or `#cluster=<name>`, optionally
+  `&outcome=failed`) now opens the worker drawer for the whole pool: outcome counts, grouped
+  errors, and one row per case with the job that said the last word, which opens that job's own
+  drawer. A case handed from one job to the next is one row, `×n` counting every take.
+  `GET /v1/clusters/{cluster}/cases?outcome=&limit=&offset=` serves it; membership is the
+  `cluster` each node declares with its lease (`--cluster Phoenix`), matched as spelled.
+
 ## [0.49.48] - 2026-11-29
 
 ### Fixed
