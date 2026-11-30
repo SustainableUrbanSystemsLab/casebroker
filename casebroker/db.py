@@ -5797,20 +5797,92 @@ def worker_cases(conn, worker_id: str, outcome: str | None = None,
     shortcut: events has no worker_id index, so this reads every trail row of the
     kinds above (a few per case); add (worker_id, id) when that is slow.
     """
-    limit = max(1, min(int(limit), 200))
-    offset = max(0, int(offset))
     w = conn.execute(
         "SELECT worker_id, host, cluster, platform, build, first_seen, last_seen, cases_done,"
         " cases_failed, drain, drain_reason, unfit FROM workers WHERE worker_id = ?",
         (worker_id,)).fetchone()
+    out = _trail_cases(conn, "worker_id = ?", [worker_id], outcome, limit, offset)
+    if w is None and out is None:
+        return None
+    out = out or _trail_cases_empty(limit, offset)
+    return {"worker": dict(w) if w else {"worker_id": worker_id}, **out}
+
+
+@_locked
+def cluster_cases(conn, cluster: str, outcome: str | None = None,
+                  limit: int = 50, offset: int = 0) -> dict[str, Any] | None:
+    """Every case a cluster's jobs took, newest first: ``worker_cases`` for a
+    whole SLURM pool rather than one of its jobs.
+
+    A cluster job leases under a worker id of its own (``phoenix-<job>``,
+    ``ice-<job>``), so a pool's cases were spread over hundreds of one-shift
+    worker rows, each drawer showing a few, and a job that ended more than a day
+    ago was gone from the Workers table with its cases. One row per case: the
+    last thing the trail says about ANY of the cluster's workers and that case,
+    so a case handed from one job to the next (a chunk hand-off, a preemption and
+    ``--requeue``) is one row, its ``worker_id`` the job that said it, and
+    ``takes`` every lease the pool made of it.
+
+    A worker is the cluster's by EITHER of two marks, because PACE's history has
+    both and neither alone finds every case:
+
+    * the ``cluster`` it declared with its lease, in any letter case. E3D nodes
+      say ``--cluster Phoenix`` / ``--cluster ICE``; the retired Python worker
+      said ``SLURM_CLUSTER_NAME`` on Phoenix, whatever the scheduler spelled it,
+      and an E3D build from before ``--cluster`` said nothing at all;
+    * its id under the cluster's own prefix, ``phoenix-`` or ``ice-``: every job
+      script on both clusters has named its jobs that way, and it is the rule a
+      cluster credential already claims them by (app._may_lease_as).
+
+    The prefix is compared with SUBSTR, not LIKE, so a ``_`` or ``%`` in a name
+    is a character and not a wildcard. None when neither mark finds a worker or
+    a trail, so the route can say 404.
+    """
+    name = cluster.lower()
+    stem = name + "-"
+    agg = conn.execute(
+        "SELECT COUNT(*) n, MIN(first_seen) first_seen, MAX(last_seen) last_seen FROM workers"
+        " WHERE LOWER(cluster) = ? OR SUBSTR(LOWER(worker_id), 1, ?) = ?",
+        (name, len(stem), stem)).fetchone()
+    # 5 min: the dashboard's own line between Active and Offline (workerCondition).
+    live = conn.execute(
+        "SELECT COUNT(*) n FROM workers WHERE (LOWER(cluster) = ? OR SUBSTR(LOWER(worker_id), 1, ?) = ?)"
+        " AND last_seen > ?", (name, len(stem), stem, _now() - 300)).fetchone()["n"]
+    # On the trail itself as well as through the workers table, so a job's events
+    # count even where its worker row says another cluster or none.
+    out = _trail_cases(
+        conn, "(SUBSTR(LOWER(worker_id), 1, ?) = ?"
+              " OR worker_id IN (SELECT worker_id FROM workers WHERE LOWER(cluster) = ?))",
+        [len(stem), stem, name], outcome, limit, offset)
+    if not agg["n"] and out is None:
+        return None
+    out = out or _trail_cases_empty(limit, offset)
+    return {"cluster": {"cluster": cluster, "workers": agg["n"], "live": live,
+                        "first_seen": agg["first_seen"], "last_seen": agg["last_seen"],
+                        "matches": f"declared {cluster} (any case), or an id under {stem}"},
+            **out}
+
+
+def _trail_cases_empty(limit: int, offset: int) -> dict[str, Any]:
+    return {"counts": {k: 0 for k in WORKER_OUTCOMES}, "errors": [], "cases": [], "total": 0,
+            "limit": max(1, min(int(limit), 200)), "offset": max(0, int(offset))}
+
+
+def _trail_cases(conn, who: str, who_params: list, outcome: str | None,
+                 limit: int, offset: int) -> dict[str, Any] | None:
+    """The page behind worker_cases and cluster_cases. ``who`` is an SQL test on
+    ``events.worker_id`` (with its ``who_params``) naming whose trail is read: one
+    worker, or every worker of a cluster. None when that trail is empty."""
+    limit = max(1, min(int(limit), 200))
+    offset = max(0, int(offset))
     kinds = ",".join("?" * len(_WORKER_TRAIL))
-    # The newest trail row per case, for this worker: its id says the last word.
-    last = ("SELECT MAX(id) FROM events WHERE worker_id = ? AND case_id IS NOT NULL"
+    # The newest trail row per case, for these workers: its id says the last word.
+    last = ("SELECT MAX(id) FROM events WHERE " + who + " AND case_id IS NOT NULL"
             " AND event IN (" + kinds + ") GROUP BY case_id")
-    base = [worker_id, *_WORKER_TRAIL]
+    base = [*who_params, *_WORKER_TRAIL]
     tally = {r["event"]: r["n"] for r in conn.execute(
         "SELECT event, COUNT(*) n FROM events WHERE id IN (" + last + ") GROUP BY event", base)}
-    if w is None and not tally:
+    if not tally:
         return None
     counts = {k: 0 for k in WORKER_OUTCOMES}
     for event, n in tally.items():
@@ -5823,8 +5895,8 @@ def worker_cases(conn, worker_id: str, outcome: str | None = None,
     total = conn.execute("SELECT COUNT(*) n FROM events WHERE id IN (" + last + ")" + keep,
                          params).fetchone()["n"]
     ends = [dict(r) for r in conn.execute(
-        "SELECT id, case_id, ts, event, detail FROM events WHERE id IN (" + last + ")" + keep +
-        " ORDER BY id DESC LIMIT ? OFFSET ?", params + [limit, offset])]
+        "SELECT id, case_id, ts, event, detail, worker_id FROM events WHERE id IN (" + last + ")"
+        + keep + " ORDER BY id DESC LIMIT ? OFFSET ?", params + [limit, offset])]
     ids = [e["case_id"] for e in ends]
     info: dict[str, Any] = {}
     if ids:
@@ -5835,15 +5907,15 @@ def worker_cases(conn, worker_id: str, outcome: str | None = None,
                 " WHERE case_id IN (" + marks + ")", ids):
             info[r["case_id"]] = dict(r)
         for r in conn.execute(
-                "SELECT case_id, COUNT(*) n, MAX(ts) last_at FROM events WHERE worker_id = ?"
+                "SELECT case_id, COUNT(*) n, MAX(ts) last_at FROM events WHERE " + who +
                 " AND event = 'leased' AND case_id IN (" + marks + ") GROUP BY case_id",
-                [worker_id, *ids]):
+                [*who_params, *ids]):
             info.setdefault(r["case_id"], {}).update(takes=r["n"], started_at=r["last_at"])
     rows = []
     for e in ends:
         c = info.get(e["case_id"], {})
         rows.append({
-            "case_id": e["case_id"],
+            "case_id": e["case_id"], "worker_id": e["worker_id"],
             "outcome": "running" if e["event"] in ("leased", "resumed") else e["event"],
             "ended_at": e["ts"], "detail": e["detail"],
             "started_at": c.get("started_at"), "takes": c.get("takes", 0),
@@ -5856,10 +5928,9 @@ def worker_cases(conn, worker_id: str, outcome: str | None = None,
     # The same few messages again and again is the finding: group the errors.
     errors = [dict(r) for r in conn.execute(
         "SELECT SUBSTR(detail, 1, 160) AS error, COUNT(*) n, MAX(ts) latest FROM events"
-        " WHERE worker_id = ? AND event IN ('failed', 'quarantined') AND detail IS NOT NULL"
-        " GROUP BY SUBSTR(detail, 1, 160) ORDER BY n DESC, latest DESC LIMIT 8", (worker_id,))]
-    return {"worker": dict(w) if w else {"worker_id": worker_id},
-            "counts": counts, "errors": errors, "cases": rows,
+        " WHERE " + who + " AND event IN ('failed', 'quarantined') AND detail IS NOT NULL"
+        " GROUP BY SUBSTR(detail, 1, 160) ORDER BY n DESC, latest DESC LIMIT 8", who_params)]
+    return {"counts": counts, "errors": errors, "cases": rows,
             "total": total, "limit": limit, "offset": offset}
 
 

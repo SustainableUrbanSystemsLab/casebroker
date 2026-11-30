@@ -724,6 +724,12 @@
     text-transform: uppercase; color: var(--text-muted);
     display: flex; align-items: center; justify-content: space-between;
   }
+  .fleet-card .fc-open {
+    all: unset; cursor: pointer; font: inherit; letter-spacing: inherit; text-transform: inherit;
+    color: var(--text-secondary); border-bottom: 1px dotted currentColor;
+  }
+  .fleet-card .fc-open:hover { color: var(--text-primary); }
+  .fleet-card .fc-open:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
   .fleet-card .fc-nums { display: flex; gap: 16px; margin-top: 5px; align-items: baseline; }
   .fleet-card .fc-n { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .fleet-card .fc-lbl { font-size: 11px; color: var(--text-muted); margin-left: 4px; }
@@ -1041,6 +1047,9 @@
   .chip.mono { font-family: var(--font-mono); font-size: 11px; }
   .chip-btn { cursor: pointer; color: var(--text-muted); font-weight: 500; }
   .chip-btn:hover { color: var(--text-primary); border-color: var(--text-muted); }
+  /* A cluster's chip opens every case its jobs took (the worker drawer, #cluster=). */
+  .chip-open { cursor: pointer; font-family: inherit; }
+  .chip-open:hover { color: var(--text-primary); border-color: var(--text-muted); }
   /* One line wherever there is room for it; a phone may wrap. */
   #etaText { white-space: nowrap; }
   @media (max-width: 640px) { #etaText { white-space: normal; } }
@@ -1941,7 +1950,8 @@
 </aside>
 
 <!-- Worker: every case one machine took and how each go ended -- the page to open when
-     a node misbehaves. Read-only; opened from a worker's row (#worker=<id>). -->
+     a node misbehaves. Read-only; opened from a worker's row (#worker=<id>), or for a
+     whole SLURM pool from its Cluster chip (#cluster=<name>). -->
 <div id="workerScrim" class="drawer-scrim"></div>
 <aside id="workerDrawer" class="drawer" role="dialog" aria-modal="true"
        aria-labelledby="workerTitle" aria-hidden="true">
@@ -4301,11 +4311,12 @@
     if (p.has("settings")) r.settings = allowed.tabs.includes(p.get("settings")) ? p.get("settings") : "setup";
     if (p.has("storage")) r.storage = true;
     if (p.has("dataset")) r.dataset = true;
+    // One drawer shows a worker or a cluster, never both: a worker named wins.
     const worker = text("worker", 128);
-    if (worker) {
-      r.worker = worker;
-      if (ROUTE_OUTCOMES.includes(p.get("outcome"))) r.outcome = p.get("outcome");
-    }
+    const cluster = worker ? "" : text("cluster", 128);
+    if (worker) r.worker = worker;
+    else if (cluster) r.cluster = cluster;
+    if ((worker || cluster) && ROUTE_OUTCOMES.includes(p.get("outcome"))) r.outcome = p.get("outcome");
     return r;
   }
 
@@ -4321,10 +4332,9 @@
     if (r.settings) p.set("settings", r.settings);
     if (r.storage) p.set("storage", "1");
     if (r.dataset) p.set("dataset", "1");
-    if (r.worker) {
-      p.set("worker", r.worker);
-      if (r.outcome) p.set("outcome", r.outcome);
-    }
+    if (r.worker) p.set("worker", r.worker);
+    else if (r.cluster) p.set("cluster", r.cluster);
+    if ((r.worker || r.cluster) && r.outcome) p.set("outcome", r.outcome);
     // %20 for a space (mail clients linkify it; "+" they may not), and ":" kept
     // as it is -- a label filter reads key:value.
     const s = p.toString().replace(/\+/g, "%20").replace(/%3A/gi, ":");
@@ -4392,7 +4402,7 @@
     if (storageOpen()) r.storage = true;
     if (datasetOpen()) r.dataset = true;
     if (workerOpen()) {
-      r.worker = workerId;
+      r[workerKind] = workerId;                  // "worker" or "cluster"
       if (workerOutcome) r.outcome = workerOutcome;
     }
     return r;
@@ -4414,8 +4424,11 @@
     }
     if (r.storage) { if (!storageOpen()) openStorage(); } else if (storageOpen()) closeStorage();
     if (r.dataset) { if (!datasetOpen()) openDataset(); } else if (datasetOpen()) closeDataset();
-    if (r.worker) {
-      if (!workerOpen() || workerId !== r.worker || workerOutcome !== (r.outcome || "")) openWorker(r.worker, r.outcome || "");
+    const kind = r.worker ? "worker" : r.cluster ? "cluster" : "";
+    if (kind) {
+      if (!workerOpen() || workerKind !== kind || workerId !== r[kind] || workerOutcome !== (r.outcome || "")) {
+        openWorker(r[kind], r.outcome || "", kind);
+      }
     } else if (workerOpen()) {
       closeWorker();
     }
@@ -5242,6 +5255,9 @@
     // has refreshed describes a queue that has moved on, and showing that as
     // current is the one way this panel could mislead.
     workersSkeletonDone(true);         // the strip and the table below replace it
+    // A cluster's name, on its fleet card and in the Workers table, is a button: every case
+    // any of its jobs took, including the jobs that ended and left the table (#cluster=).
+    const CLUSTER_CHIP_TITLE = "Every case this pool's jobs took, including jobs that have ended";
     const cards = fleetCards(st.workers || [], st.fleet || [], Math.floor(Date.now() / 1000));
     const fq = $("fleetQueue");
     if (cards.length) {
@@ -5252,7 +5268,9 @@
                   : c.age_seconds < 5400 ? `${Math.round(c.age_seconds / 60)}m ago`
                   : `${Math.round(c.age_seconds / 3600)}h ago`;
         return `<div class="fleet-card${c.stale ? " stale" : ""}">
-          <div class="fc-name"><span>${esc(c.name)}</span>
+          <div class="fc-name">${c.cluster
+              ? `<button type="button" class="fc-open" data-cluster-open="${esc(c.name)}" title="${CLUSTER_CHIP_TITLE}">${esc(c.name)}</button>`
+              : `<span>${esc(c.name)}</span>`}
             <span class="fc-age" style="color:${c.stale ? "var(--warn)" : "var(--text-muted)"}"
                   title="${esc(c.age_title)}">${esc(age)}</span></div>
           <div class="fc-nums">
@@ -5369,7 +5387,7 @@
               </div>
             </td>
             <td>${w.host ? `<span class="chip mono">${esc(w.host)}</span>` : "—"}${machineLine(w)}</td>
-            <td>${w.cluster ? `<span class="chip">${esc(w.cluster)}</span>` : "—"}</td>
+            <td>${w.cluster ? `<button type="button" class="chip chip-open" data-cluster-open="${esc(w.cluster)}" title="${CLUSTER_CHIP_TITLE}">${esc(w.cluster)}</button>` : "—"}</td>
             <td>${buildCell(w)}</td>
             <td>${recipesCell(w, st)}</td>
             <td>
@@ -5399,7 +5417,7 @@
           <tr class="queued-job">
             <td><code class="inline" title="SLURM job ${esc(job.id)}: it calls the broker, and gets a worker row, when it starts">job ${esc(job.id)}</code></td>
             <td>—</td>
-            <td>${cluster ? `<span class="chip">${esc(cluster)}</span>` : "—"}</td>
+            <td>${cluster ? `<button type="button" class="chip chip-open" data-cluster-open="${esc(cluster)}" title="${CLUSTER_CHIP_TITLE}">${esc(cluster)}</button>` : "—"}</td>
             <td>—</td>
             <td>—</td>
             <td><span class="badge pending" title="${esc(`SLURM: ${job.state}${job.reason ? ` (${job.reason})` : ""}`)}">Queued</span>
@@ -7587,18 +7605,25 @@
   /// its idle workers instead, which is the honest equivalent for a workstation.
   function fleetCards(workers, fleet, nowSeconds) {
     const byName = new Map();
+    // One card per cluster whatever its letter case. PACE's Phoenix has been "Phoenix"
+    // (E3D's --cluster) and SLURM_CLUSTER_NAME's spelling (the retired worker and its
+    // queue reporter, whose row the fleet table keeps for good), which drew two Phoenix
+    // cards; the cluster's page counts both as one (db.cluster_cases). The card keeps
+    // the first spelling it meets, a live worker's before any report's.
     const card = (name) => {
-      if (!byName.has(name)) byName.set(name, {
+      const key = String(name).toLowerCase();
+      if (!byName.has(key)) byName.set(key, {
         name, working: 0, idle: 0, offline: 0, unfit: 0, queued: null, detail: "",
         age_seconds: null, stale: false, age_title: "", newest_seen: null,
       });
-      return byName.get(name);
+      return byName.get(key);
     };
 
     for (const w of workers) {
       // A worker with no cluster is a workstation; they are counted together
       // rather than one card each, which on a lab of ten would be a wall.
       const c = card(w.cluster || "Workstations");
+      if (w.cluster) c.cluster = true;
       // A worker unheard-from for 300 s is OFFLINE, by the Workers table's own
       // rule. Counted as idle, two machines that had been gone for 16 h read
       // "2 idle" on this card while the table below called them Offline.
@@ -7614,6 +7639,9 @@
 
     for (const f of fleet) {
       const c = card(f.cluster);
+      c.cluster = true;
+      // Two spellings of one cluster may both have reported: the fresher says what is queued now.
+      if (c.age_seconds !== null && !(f.age_seconds < c.age_seconds)) continue;
       c.queued = f.queued;
       c.detail = f.detail || "";
       c.age_seconds = f.age_seconds;
@@ -9229,7 +9257,7 @@
   /// Where the page is, for a link to land on: never a drawer.
   function viewRoute() {
     const r = currentRoute();
-    delete r.settings; delete r.storage; delete r.dataset; delete r.worker; delete r.outcome;
+    delete r.settings; delete r.storage; delete r.dataset; delete r.worker; delete r.cluster; delete r.outcome;
     return r;
   }
 
@@ -9801,7 +9829,10 @@
   // The campaign as a training set (GET /v1/dataset, through the page's one
   // cached copy above): how many cases, how they split, and every metric's
   // distribution over all cases or one LCZ. Same drawer pattern as storage.
-  // -- Worker: the cases one machine took ----------------------------------------
+  // -- Worker: the cases one machine took, or every job of a cluster -------------
+  // A SLURM pool's jobs each lease under an id of their own (phoenix-<job>) and leave
+  // the Workers table a day after they end, so one job's drawer is a few cases of the
+  // pool's. The same drawer reads GET /v1/clusters/{name}/cases for all of them.
   const WORKER_PAGE = 50;
   const WORKER_BADGE = { done: "done", failed: "pending", quarantined: "quarantined", released: "leased",
                          "stale-released": "quarantined", cancelled: "pending", running: "leased" };
@@ -9814,13 +9845,15 @@
     running: "leased here and no end recorded: in flight now, or the node never reported the end",
   };
   let workerId = "", workerOutcome = "", workerOffset = 0, workerGen = 0;
+  let workerKind = "worker";                     // or "cluster": what workerId names
 
   function workerOpen() { return $("workerDrawer").classList.contains("open"); }
 
-  function openWorker(id, outcome) {
+  function openWorker(id, outcome, kind) {
     if (!workerOpen()) returnFocusTo = document.activeElement;
+    workerKind = kind === "cluster" ? "cluster" : "worker";
     workerId = id; workerOutcome = outcome || ""; workerOffset = 0;
-    $("workerTitle").textContent = "Worker " + id;
+    $("workerTitle").textContent = (workerKind === "cluster" ? "Cluster " : "Worker ") + id;
     $("workerScrim").classList.add("open");
     const d = $("workerDrawer");
     d.classList.add("open"); d.inert = false; d.setAttribute("aria-hidden", "false");
@@ -9846,12 +9879,13 @@
     setPending($("workerRefresh"), true);
     let d;
     try {
-      d = await api("/v1/workers/" + encodeURIComponent(workerId) + "/cases?limit=" + WORKER_PAGE
+      d = await api((workerKind === "cluster" ? "/v1/clusters/" : "/v1/workers/")
+        + encodeURIComponent(workerId) + "/cases?limit=" + WORKER_PAGE
         + "&offset=" + workerOffset + (workerOutcome ? "&outcome=" + encodeURIComponent(workerOutcome) : ""));
     } catch (e) {
       if (gen !== workerGen) return;
       body.classList.remove("is-stale"); setBusy(body, false); setPending($("workerRefresh"), false);
-      body.innerHTML = `<div class="storage-sub">Could not read this worker's cases: ${esc(e.message)}</div>`;
+      body.innerHTML = `<div class="storage-sub">Could not read this ${workerKind}'s cases: ${esc(e.message)}</div>`;
       return;
     }
     if (gen !== workerGen) return;
@@ -9860,10 +9894,15 @@
   }
 
   function renderWorker(d) {
+    const pool = d.cluster || null;              // a cluster's page: its jobs, not one machine
     const w = d.worker || {};
     const total = Object.values(d.counts).reduce((a, b) => a + b, 0);
-    const facts = [w.host, w.cluster, w.platform, w.build,
-      w.first_seen ? "first seen " + relTime(w.first_seen) : "", w.last_seen ? "last seen " + relTime(w.last_seen) : ""]
+    const seen = pool || w;
+    const facts = [
+      ...(pool ? [`${pool.workers} worker${pool.workers === 1 ? "" : "s"}, one per job`,
+                  pool.live ? `${pool.live} active now` : ""]
+               : [w.host, w.cluster, w.platform, w.build]),
+      seen.first_seen ? "first seen " + relTime(seen.first_seen) : "", seen.last_seen ? "last seen " + relTime(seen.last_seen) : ""]
       .filter(Boolean).map((x) => `<span class="chip mono">${esc(x)}</span>`).join(" ");
     const flags = (w.drain ? `<span class="badge leased" title="${esc(drainTitle(w))}">Drained</span> ` : "")
       + (w.unfit ? `<span class="badge quarantined" title="${esc(w.unfit)}">Cannot run cases</span>` : "");
@@ -9876,15 +9915,18 @@
       + `<th class="num">Times</th><th>Error</th><th>Latest</th></tr></thead><tbody>`
       + d.errors.map((e) => `<tr><td class="num">${e.n}</td><td class="w-err"><code>${esc(e.error)}</code></td>`
         + `<td>${relTime(e.latest)}</td></tr>`).join("") + `</tbody></table>` : "";
+    const takenBy = pool ? "this pool's jobs" : "this worker";
     const rows = d.cases.map((c) => {
       const took = c.started_at && c.ended_at >= c.started_at && c.outcome !== "running"
         ? ageShort(c.ended_at - c.started_at) : "—";
-      const elsewhere = c.held_by && c.held_by !== workerId ? `<div class="note">held by ${esc(c.held_by)}</div>` : "";
+      const elsewhere = c.held_by && c.held_by !== (c.worker_id || workerId) ? `<div class="note">held by ${esc(c.held_by)}</div>` : "";
       const why = c.detail || "";
       return `<tr>
         <td><a href="#case=${esc(encodeURIComponent(c.case_id))}"><code>${esc(c.case_id)}</code></a>`
-          + (c.takes > 1 ? ` <span class="chip" title="this worker took it ${c.takes} times">×${c.takes}</span>` : "")
-          + `<div class="note">${esc([c.recipe, c.city_cluster].filter(Boolean).join(" · "))}</div></td>
+          + (c.takes > 1 ? ` <span class="chip" title="${takenBy} took it ${c.takes} times">×${c.takes}</span>` : "")
+          + `<div class="note">${esc([c.recipe, c.city_cluster].filter(Boolean).join(" · "))}</div></td>`
+          // Which job said the last word: the one to open when the error is the question.
+          + (pool ? `<td>${c.worker_id ? `<a href="#worker=${esc(encodeURIComponent(c.worker_id))}" title="Every case this job took"><code>${esc(c.worker_id)}</code></a>` : "—"}</td>` : "") + `
         <td><span class="badge ${WORKER_BADGE[c.outcome] || "pending"}" title="${esc(WORKER_MEANS[c.outcome] || "")}">${esc(c.outcome)}</span></td>
         <td>${took}</td>
         <td>${relTime(c.ended_at)}</td>
@@ -9895,18 +9937,20 @@
     const first = d.total ? d.offset + 1 : 0, last = d.offset + d.cases.length;
     $("workerBody").innerHTML = `
       <div>${facts}</div>${flags ? `<div style="margin-top:6px">${flags}</div>` : ""}
+      ${pool && pool.matches ? `<div class="note" style="margin-top:6px">Counts every worker ${esc(pool.matches)}.</div>` : ""}
       <div class="w-filters">${filters}</div>
       ${errors}
-      <table><thead><tr><th>Case</th><th>Outcome</th><th>Took</th><th>Ended</th><th>Attempts</th>
+      <table><thead><tr><th>Case</th>${pool ? "<th>Worker</th>" : ""}<th>Outcome</th><th>Took</th><th>Ended</th><th>Attempts</th>
         <th>Case now</th><th>Detail</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="7" class="storage-sub">No cases${workerOutcome ? " with that outcome" : ""}.</td></tr>`}</tbody></table>
+        <tbody>${rows || `<tr><td colspan="${pool ? 8 : 7}" class="storage-sub">No cases${workerOutcome ? " with that outcome" : ""}.</td></tr>`}</tbody></table>
       <div class="w-pager">
         <button type="button" class="ghost" data-w-page="-1" ${d.offset ? "" : "disabled"}>Newer</button>
         <span>${first}–${last} of ${Number(d.total).toLocaleString()}, newest first</span>
         <button type="button" class="ghost" data-w-page="1" ${last < d.total ? "" : "disabled"}>Older</button>
       </div>
-      <div class="storage-sub" style="margin-top:10px">The last thing the broker's event trail says about this worker and each
-        case. "Case now" is where the case is today, which another worker may have changed.</div>`;
+      <div class="storage-sub" style="margin-top:10px">The last thing the broker's event trail says about ${pool
+        ? "any of this cluster's jobs and each case, and which job said it. A case handed from one job to the next is one row"
+        : "this worker and each case"}. "Case now" is where the case is today, which another worker may have changed.</div>`;
   }
 
   function datasetOpen() { return $("datasetDrawer").classList.contains("open"); }
@@ -10780,7 +10824,9 @@
   }, true);
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-worker-open]");
-    if (b) openWorker(b.getAttribute("data-worker-open"), "");
+    const k = e.target.closest("[data-cluster-open]");
+    if (b) openWorker(b.getAttribute("data-worker-open"), "", "worker");
+    else if (k) openWorker(k.getAttribute("data-cluster-open"), "", "cluster");
   });
   $("storageBtn").addEventListener("click", () => (storageOpen() ? closeStorage() : openStorage()));
   $("storageClose").addEventListener("click", closeStorage);

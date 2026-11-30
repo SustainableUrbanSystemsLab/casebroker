@@ -8,6 +8,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.50] - 2026-11-30
+
+### Changed
+- **A PACE cluster's page finds every one of its jobs, however each named the cluster.** Phoenix
+  has been declared as `Phoenix` (E3D's `--cluster`), as `SLURM_CLUSTER_NAME`'s spelling (the
+  retired Python worker), and not at all (an E3D build from before `--cluster`); every one of
+  those jobs leased as `phoenix-<job>`, and ICE's as `ice-<job>`. Matched as spelled, the page
+  showed the first kind only. A worker now counts if it declared the cluster in any letter case
+  or its id is under `<cluster>-` -- the rule a cluster credential already claims its jobs by.
+  The prefix is compared as text, so a `_` in a name is not a wildcard.
+- **The Worker Fleet cards open their cluster's page too**, and merge one cluster's spellings
+  into one card: the fleet table keeps a retired reporter's row for good, which drew a second,
+  stale Phoenix card. The fresher queue report is the one a card shows.
+
+## [0.49.49] - 2026-11-30
+
+### Added
+- **A cluster's page: every case any of its jobs took.** A SLURM pool's jobs each lease under an
+  id of their own (`phoenix-<job>`, `ice-<job>`), so a cluster's cases were spread over hundreds of
+  one-shift worker drawers, and a job that ended more than a day ago left the Workers table with
+  its cases. The Cluster chip in the Workers table (or `#cluster=<name>`, optionally
+  `&outcome=failed`) now opens the worker drawer for the whole pool: outcome counts, grouped
+  errors, and one row per case with the job that said the last word, which opens that job's own
+  drawer. A case handed from one job to the next is one row, `×n` counting every take.
+  `GET /v1/clusters/{cluster}/cases?outcome=&limit=&offset=` serves it; membership is the
+  `cluster` each node declares with its lease (`--cluster Phoenix`), matched as spelled.
+
 ## [0.49.48] - 2026-11-29
 
 ### Fixed
