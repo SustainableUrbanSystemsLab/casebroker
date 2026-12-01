@@ -5214,6 +5214,25 @@ def report_fleet(conn, cluster: str, queued: int, running: int,
 
 
 @_locked
+def delete_fleet(conn, cluster: str) -> int:
+    """Remove a cluster's stored scheduler snapshot(s), matching case-insensitively.
+
+    The dashboard merges fleet rows case-insensitively (e.g. ``Phoenix`` and a
+    retired reporter's lowercase ``phoenix``), so dismissing a stale card clears
+    every spelling of that cluster rather than revealing an older row underneath.
+    """
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        deleted = conn.execute(
+            "DELETE FROM fleet WHERE LOWER(cluster) = LOWER(?)", (cluster,)).rowcount
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    return deleted
+
+
+@_locked
 def fleet(conn, now: int | None = None) -> list[dict[str, Any]]:
     """Reported scheduler state, each row carrying how old it is.
 

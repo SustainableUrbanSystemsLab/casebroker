@@ -8,6 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.51] - 2026-12-01
+
+### Fixed
+
+- Stopped stale cluster queue snapshots from looking like active workers, and added a dismiss control:
+  - Fleet cards no longer copy `running` into `working` once a `POST /v1/fleet` report is stale (> 15 min), and reports older than 24 h no longer display stale `queued` counts, pollute the `Queued (SLURM)` KPI card, or list dead pending jobs in `queuedJobs()`. Ages ≥ 48 h now display in days (e.g. `49d ago · stale`).
+  - Added `DELETE /v1/fleet/{cluster}` (admin-only, case-insensitive) and a `×` dismiss button on stale cluster cards so admins can clear abandoned scheduler snapshots while keeping clickable cluster history intact.
+
 ## [0.49.50] - 2026-11-30
 
 ### Changed

@@ -151,6 +151,7 @@ console.log(JSON.stringify({
   listed: queuedJobs([
     { cluster: "ICE", age_seconds: 60, jobs: [{ id: "4711", state: "PENDING", reason: "Priority" },
                                              { id: "4709", state: "RUNNING" }, { id: "4700", state: "COMPLETING" }] },
+    { cluster: "Old", age_seconds: 90000, jobs: [{ id: "9999", state: "PENDING", reason: "Dependency" }] },
     { cluster: "Phoenix", age_seconds: 30, jobs: null }, { cluster: "x" }]),
   none: queuedJobs(null),
   words: ["Priority", "Resources", "Dependency", "QOSMaxJobsPerUserLimit", "None", null, "Licenses"].map(queueReason),
@@ -175,3 +176,32 @@ console.log(JSON.stringify({
     assert "shown.map(({ cluster, age, job })" in page, "the rows come from what is shown, not from every queued job"
     assert 'id="queuedToggle"' in page and 'queuedToggle").hidden = !queued.length' in page, \
         "the switch appears only when there is a queue to show"
+    assert 'data-fleet-dismiss=' in page and '"/v1/fleet/"' in page
+
+
+def test_admin_can_dismiss_stale_fleet_snapshots_case_insensitively(tmp_path):
+    app = create_app(db_path=str(tmp_path / "d.sqlite"), tokens=[], readonly_tokens=[])
+    admin = TestClient(app)
+    assert admin.post("/v1/auth/setup", json={"username": "admin", "password": "secret-password"}).status_code == 200
+    assert admin.post("/v1/users", json={"username": "op", "password": "secret-password", "role": "operator"}).status_code == 200
+    tok = admin.post("/v1/workers/tokens", json={"name": "phoenix"}).json()["token"]
+
+    writer = TestClient(app)
+    writer.headers.update({"Authorization": f"Bearer {tok}"})
+    assert writer.post("/v1/fleet", json={"cluster": "Phoenix", "queued": 46, "running": 3}).status_code == 200
+    assert writer.post("/v1/fleet", json={"cluster": "phoenix", "queued": 10, "running": 0}).status_code == 200
+    assert writer.post("/v1/fleet", json={"cluster": "ICE", "queued": 0, "running": 2}).status_code == 200
+
+    # Unauthenticated, machine-token, and operator callers cannot delete fleet rows.
+    assert TestClient(app).delete("/v1/fleet/Phoenix").status_code == 401
+    assert writer.delete("/v1/fleet/Phoenix").status_code == 401
+    op = TestClient(app)
+    assert op.post("/v1/auth/login", json={"username": "op", "password": "secret-password"}).status_code == 200
+    assert op.delete("/v1/fleet/Phoenix").status_code == 403
+
+    # Admin deletes both "Phoenix" and legacy "phoenix" rows together, leaving ICE intact.
+    r = admin.delete("/v1/fleet/Phoenix")
+    assert r.status_code == 200 and r.json() == {"cluster": "Phoenix", "deleted": 2}
+    remaining = [f["cluster"] for f in admin.get("/v1/status").json()["fleet"]]
+    assert remaining == ["ICE"]
+    assert admin.delete("/v1/fleet/Phoenix").status_code == 404

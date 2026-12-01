@@ -48,11 +48,35 @@ cards = fleetCards(
 check('cluster keeps its queue', cards.map(c => [c.name, c.working, c.queued, c.stale]),
       [['Phoenix', 1, 3, false]]);
 
-// A cluster whose report is 11 days old is stale, and still listed.
-cards = fleetCards([], [{ cluster: 'ICE', running: 4, queued: 3, detail: '', age_seconds: 273 * 3600 }], NOW);
-check('stale cluster stays visible', [cards[0].name, cards[0].stale, cards[0].queued], ['ICE', true, 3]);
-// Nobody has leased anything, but the scheduler says 4 are running: only it knows.
-check('reported running survives with no workers', cards[0].working, 4);
+// A cluster with a FRESH report and no live workers yet still shows its scheduler's
+// running count (jobs just started on SLURM before their first lease).
+cards = fleetCards([], [{ cluster: 'ICE', running: 4, queued: 3, detail: '', age_seconds: 60 }], NOW);
+check('fresh report with no workers keeps running and queued',
+      [cards[0].name, cards[0].stale, cards[0].working, cards[0].queued],
+      ['ICE', false, 4, 3]);
+
+// Once a report is stale (> 15 min) but recent (< 24 h, e.g. jobs submitted and waiting in
+// queue), do NOT fabricate `working` from stale `running`, while keeping `queued` visible.
+cards = fleetCards([], [{ cluster: 'ICE', running: 4, queued: 3, detail: '', age_seconds: 3600 }], NOW);
+check('stale recent report drops running but keeps queued',
+      [cards[0].name, cards[0].stale, cards[0].expired, cards[0].report_stale, cards[0].working, cards[0].queued],
+      ['ICE', true, false, true, 0, 3]);
+
+// A cluster whose report is 11 days old (> 24 h) stays clickable/dismissible, but must
+// never claim live `working` or `queued` counts from an old exited-job snapshot.
+cards = fleetCards([], [{ cluster: 'ICE', running: 4, queued: 3, detail: 'e3d-node-ice: 3 pending, 4 running', age_seconds: 273 * 3600 }], NOW);
+check('expired cluster drops working and queued',
+      [cards[0].name, cards[0].stale, cards[0].expired, cards[0].report_stale, cards[0].working, cards[0].queued],
+      ['ICE', true, true, true, 0, null]);
+check('expired detail is labeled as historical', cards[0].detail, 'last report: e3d-node-ice: 3 pending, 4 running');
+
+// Live workers on a cluster keep the card fresh even if the optional scheduler report is expired.
+cards = fleetCards(
+  [{ worker_id: 'ice-1', cluster: 'ICE', current_case: 'v2-1', last_seen: NOW - 20 }],
+  [{ cluster: 'ICE', running: 4, queued: 9, detail: 'old', age_seconds: 273 * 3600 }], NOW);
+check('live workers override expired report staleness',
+      [cards[0].stale, cards[0].report_stale, cards[0].working, cards[0].queued],
+      [false, true, 1, null]);
 
 // Both kinds at once, busiest first.
 cards = fleetCards([

@@ -3389,6 +3389,19 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
                         jobs=[j.model_dump() for j in body.jobs] if body.jobs is not None else None)
         return {"cluster": body.cluster}
 
+    @app.delete("/v1/fleet/{cluster}")
+    def delete_fleet(cluster: str, user=AdminAuth) -> dict[str, Any]:
+        """Clear a stale scheduler snapshot for a cluster.
+
+        The fleet table keeps each cluster's last POST /v1/fleet row until a
+        newer report overwrites it, so after the last SLURM job exits, its last
+        snapshot remains until cleared or replaced.
+        """
+        deleted = db.delete_fleet(conn, cluster)
+        if not deleted:
+            raise HTTPException(status_code=404, detail=f"no fleet report for {cluster}")
+        return {"cluster": cluster, "deleted": deleted}
+
     @app.get("/v1/storage", dependencies=[ReadAuth])
     def storage() -> dict[str, Any]:
         """How much space the database uses, per table, against the plan's limit

@@ -730,6 +730,13 @@
   }
   .fleet-card .fc-open:hover { color: var(--text-primary); }
   .fleet-card .fc-open:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
+  .fleet-card .fc-right { display: inline-flex; align-items: center; gap: 6px; }
+  .fleet-card .fc-dismiss {
+    all: unset; cursor: pointer; font-size: 13px; line-height: 1; padding: 0 3px;
+    border-radius: 3px; color: var(--text-muted);
+  }
+  .fleet-card .fc-dismiss:hover { color: var(--bad); background: var(--surface-hover, rgba(127,127,127,0.15)); }
+  .fleet-card .fc-dismiss:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
   .fleet-card .fc-nums { display: flex; gap: 16px; margin-top: 5px; align-items: baseline; }
   .fleet-card .fc-n { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .fleet-card .fc-lbl { font-size: 11px; color: var(--text-muted); margin-left: 4px; }
@@ -5147,17 +5154,19 @@
         // card states its own age and goes muted once stale rather than
         // presenting an old snapshot as current.
         const fl = st.fleet || [];
-        const q = fl.reduce((a, f) => a + (f.queued || 0), 0);
-        const r = fl.reduce((a, f) => a + (f.running || 0), 0);
-        const oldest = fl.length ? Math.max(...fl.map((f) => f.age_seconds || 0)) : null;
-        const stale = oldest === null || oldest > 900;
+        const active = fl.filter((f) => !finite(f.age_seconds) || Number(f.age_seconds) <= 86400);
+        const fresh = active.filter((f) => finite(f.age_seconds) && Number(f.age_seconds) <= 900);
+        const q = active.reduce((a, f) => a + (f.queued || 0), 0);
+        const r = fresh.reduce((a, f) => a + (f.running || 0), 0);
+        const newest = fl.length ? Math.min(...fl.map((f) => finite(f.age_seconds) ? Number(f.age_seconds) : Infinity)) : null;
+        const stale = !fresh.length;
         const sub = !fl.length ? "no cluster is reporting"
                   // relTime, not minutes: a 15-day-old report read "21354 min ago".
-                  : stale ? `last reported ${relTime(Math.floor(Date.now() / 1000) - oldest)}`
-                  : `${r} worker(s) running on ${esc(fl.map((f) => f.cluster).join(", "))}`;
+                  : stale ? (isFinite(newest) ? `no fresh report (last ${relTime(Math.floor(Date.now() / 1000) - newest)})` : "no fresh report")
+                  : `${r} worker(s) running on ${esc(fresh.map((f) => f.cluster).join(", "))}`;
         return `<div class="stat-card queued${stale ? " nonzero-stale" : ""}">
           <div class="label">Queued (SLURM)</div>
-          <div class="value"${stale ? ' style="color:var(--text-muted)"' : ""}>${fl.length ? q.toLocaleString() : "—"}</div>
+          <div class="value"${stale ? ' style="color:var(--text-muted)"' : ""}>${active.length ? q.toLocaleString() : "—"}</div>
           <div class="subtext">${sub}</div>
         </div>`;
       })()}
@@ -5266,16 +5275,22 @@
         const age = c.age_seconds === null ? ""
                   : c.age_seconds < 90 ? `${c.age_seconds}s ago`
                   : c.age_seconds < 5400 ? `${Math.round(c.age_seconds / 60)}m ago`
-                  : `${Math.round(c.age_seconds / 3600)}h ago`;
+                  : c.age_seconds < 48 * 3600 ? `${Math.round(c.age_seconds / 3600)}h ago`
+                  : `${Math.round(c.age_seconds / 86400)}d ago`;
         return `<div class="fleet-card${c.stale ? " stale" : ""}">
           <div class="fc-name">${c.cluster
               ? `<button type="button" class="fc-open" data-cluster-open="${esc(c.name)}" title="${CLUSTER_CHIP_TITLE}">${esc(c.name)}</button>`
               : `<span>${esc(c.name)}</span>`}
-            <span class="fc-age" style="color:${c.stale ? "var(--warn)" : "var(--text-muted)"}"
-                  title="${esc(c.age_title)}">${esc(age)}</span></div>
+            <span class="fc-right">
+              <span class="fc-age" style="color:${c.stale ? "var(--warn)" : "var(--text-muted)"}"
+                    title="${esc(c.age_title)}">${esc(age)}${c.report_stale && c.stale ? " · stale" : ""}</span>
+              ${c.report_stale && isAdminNow()
+                ? `<button type="button" class="fc-dismiss" data-fleet-dismiss="${esc(c.report_cluster || c.name)}" title="Dismiss stale report for ${esc(c.name)}" aria-label="Dismiss stale report for ${esc(c.name)}">×</button>`
+                : ""}
+            </span></div>
           <div class="fc-nums">
             <span><span class="fc-n" style="color:var(--primary)">${c.working}</span><span class="fc-lbl">working</span></span>
-            ${c.queued === null || c.idle
+            ${(c.queued === null && !c.has_report) || c.idle
               ? `<span><span class="fc-n">${c.idle}</span><span class="fc-lbl">idle</span></span>` : ""}
             ${c.queued !== null
               ? `<span title="Queued jobs listed below"><span class="fc-n">${c.queued}</span><span class="fc-lbl">queued</span></span>` : ""}
@@ -5434,7 +5449,7 @@
       // moved to fleetCards(), and the bare name threw a ReferenceError on
       // every campaign with no worker yet -- which aborted refresh() before the
       // case table loaded and reported the broker as unreachable.
-      $("workersEmpty").textContent = (st.fleet || []).some((f) => f.queued > 0)
+      $("workersEmpty").textContent = (st.fleet || []).some((f) => f.queued > 0 && (!finite(f.age_seconds) || Number(f.age_seconds) <= 86400))
         ? "No worker has leased a case yet — the queue above is still waiting for the scheduler."
         : "No workers have leased cases yet.";
       $("workersTableWrap").style.display = "none";
@@ -7563,6 +7578,7 @@
   function queuedJobs(fleet) {
     const out = [];
     for (const f of fleet || []) {
+      if (finite(f.age_seconds) && Number(f.age_seconds) > 86400) continue;
       for (const j of Array.isArray(f.jobs) ? f.jobs : []) {
         if (!j || /^(RUNNING|COMPLETING|COMPLETED|CANCELLED|FAILED|TIMEOUT)$/i.test(String(j.state || ""))) continue;
         out.push({ cluster: f.cluster, age: finite(f.age_seconds) ? Number(f.age_seconds) : null, job: j });
@@ -7614,7 +7630,9 @@
       const key = String(name).toLowerCase();
       if (!byName.has(key)) byName.set(key, {
         name, working: 0, idle: 0, offline: 0, unfit: 0, queued: null, detail: "",
-        age_seconds: null, stale: false, age_title: "", newest_seen: null,
+        age_seconds: null, stale: false, expired: false, has_report: false,
+        report_stale: false, report_age: null, report_cluster: null,
+        age_title: "", newest_seen: null,
       });
       return byName.get(key);
     };
@@ -7640,16 +7658,27 @@
     for (const f of fleet) {
       const c = card(f.cluster);
       c.cluster = true;
+      c.has_report = true;
       // Two spellings of one cluster may both have reported: the fresher says what is queued now.
-      if (c.age_seconds !== null && !(f.age_seconds < c.age_seconds)) continue;
-      c.queued = f.queued;
-      c.detail = f.detail || "";
-      c.age_seconds = f.age_seconds;
-      c.stale = f.age_seconds > 900;                    // 15 min: longer than any poll
-      c.age_title = c.stale ? "stale — nobody has reported this queue recently" : "last reported";
-      // A cluster that reports a queue but has no live worker still says how many
-      // its scheduler believes are running, which is the one thing only it knows.
-      if (c.working === 0 && c.idle === 0 && f.running) c.working = f.running;
+      if (c.report_age !== null && !(f.age_seconds < c.report_age)) continue;
+      c.report_age = f.age_seconds;
+      c.report_cluster = f.cluster;
+      const reportStale = f.age_seconds > 900;          // 15 min: longer than any poll
+      const expired = f.age_seconds > 86400;            // 24 h: matches /v1/status's worker window
+      c.report_stale = reportStale;
+      c.expired = expired;
+      // Only a recent (< 24 h) report carries live queue counts; a weeks-old snapshot
+      // from an exited SLURM job must not display "3 working · 46 queued".
+      c.queued = expired ? null : f.queued;
+      c.detail = f.detail ? (expired ? "last report: " + f.detail : f.detail) : "";
+      if (!reportStale || (c.working === 0 && c.idle === 0)) {
+        c.age_seconds = f.age_seconds;
+        c.stale = reportStale;
+        c.age_title = reportStale ? "stale — nobody has reported this queue recently" : "last reported";
+      }
+      // A cluster with a FRESH report and no live worker yet still says how many
+      // its scheduler believes are running; once stale (> 15 min), trust only observed workers.
+      if (!reportStale && c.working === 0 && c.idle === 0 && f.running) c.working = f.running;
     }
 
     for (const c of byName.values()) {
@@ -7659,7 +7688,8 @@
       c.age_title = c.stale ? "no worker here has been heard from recently" : "last seen";
     }
 
-    return [...byName.values()].sort((a, b) => b.working - a.working || a.name.localeCompare(b.name));
+    return [...byName.values()].sort((a, b) =>
+      b.working - a.working || (a.expired ? 1 : 0) - (b.expired ? 1 : 0) || a.name.localeCompare(b.name));
   }
 
   function progressPhase(line) {
@@ -10812,14 +10842,25 @@
   // attribute: the HTML parser decodes esc()'s &#39; back to an apostrophe
   // BEFORE the handler's JavaScript is compiled, so inside a quoted string
   // there the escape protects nothing.
+  async function dismissFleet(cluster) {
+    try {
+      await userCall("/v1/fleet/" + encodeURIComponent(cluster), { method: "DELETE" });
+      showToast("Dismissed stale report for " + cluster);
+      await refresh();
+    } catch (e) {
+      showToast(e.message || ("Could not dismiss " + cluster), true);
+    }
+  }
   document.addEventListener("click", (e) => {
     const copy = e.target.closest("[data-copy]");
     const rec = e.target.closest("[data-toggle-recipes]");
     const rev = e.target.closest("[data-revoke-machine]");
-    if (!copy && !rec && !rev) return;
+    const dis = e.target.closest("[data-fleet-dismiss]");
+    if (!copy && !rec && !rev && !dis) return;
     e.stopPropagation();
     if (copy) window.copyText(copy.dataset.copy, copy.dataset.copied || "Copied to clipboard");
     else if (rec) toggleRecipes(rec.dataset.toggleRecipes);
+    else if (dis) dismissFleet(dis.dataset.fleetDismiss);
     else revokeMachine(rev.dataset.revokeMachine);
   }, true);
   document.addEventListener("click", (e) => {
