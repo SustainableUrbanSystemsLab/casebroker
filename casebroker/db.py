@@ -1893,22 +1893,27 @@ def _release_stale_leases(conn, now: int) -> int:
 
     `release()` is deliberately not used: graceful preemption refunds an
     attempt, whereas this worker already consumed one before disappearing.
-    Heartbeats reject expired lease ids, so no live worker can be displaced.
+    A heartbeat still extends an expired lease nobody reclaimed, so the UPDATE
+    repeats the predicate: a lease extended since the SELECT is left alone.
     """
     rows = conn.execute(
         "SELECT case_id, lease_worker FROM cases"
         " WHERE state='leased' AND lease_expires <= ?",
         (now - STALE_LEASE_RELEASE_SECONDS,),
     ).fetchall()
+    released = 0
     for row in rows:
-        conn.execute(
+        if conn.execute(
             "UPDATE cases SET state='pending', lease_id=NULL, lease_worker=NULL,"
-            " lease_expires=NULL, leased_at=NULL, updated_at=? WHERE case_id=?",
-            (now, row["case_id"]),
-        )
+            " lease_expires=NULL, leased_at=NULL, updated_at=? WHERE case_id=?"
+            " AND state='leased' AND lease_expires <= ?",
+            (now, row["case_id"], now - STALE_LEASE_RELEASE_SECONDS),
+        ).rowcount != 1:
+            continue
         _event(conn, row["case_id"], row["lease_worker"], "stale-released",
                "expired lease was not reclaimed within 48 hours", now)
-    return len(rows)
+        released += 1
+    return released
 
 
 # A case a MACHINE just failed goes to a different machine first. A worker asks
@@ -2645,10 +2650,13 @@ def platform_gaps(conn, build: str, worker_id: str | None = None,
 @_locked
 def release_in_use(conn, build: str, now: int | None = None) -> str | None:
     """Why this build's catalog entry has to stay, or None: it is the fleet's
-    target, a canary's target, or what a live worker is running right now."""
+    target, what a rollback returns to, a canary's target, or what a live
+    worker is running right now."""
     now = now or _now()
     if _setting(conn, "target_build") == build:
         return "%s is the fleet's target; move the target first" % build
+    if _setting(conn, "previous_target") == build:
+        return "%s is the build a rollback returns to; move the target first" % build
     canaries = sorted(r["worker_id"] for r in conn.execute(
         "SELECT worker_id FROM workers WHERE target_build = ?", (build,)).fetchall())
     if canaries:
@@ -2657,6 +2665,13 @@ def release_in_use(conn, build: str, now: int | None = None) -> str | None:
     if running:
         return "%s is what %s is running; move or drain them first" % (build, ", ".join(running))
     return None
+
+
+@_locked    # reentrant; test_connection_safety wants every conn function locked or listed
+def _refuse_blocked(conn, build: str | None) -> None:
+    # A blocked target is refused to every node at the lease: the fleet would stop.
+    if build and build in json.loads(_setting(conn, "blocked_builds") or "[]"):
+        raise ValueError("%s is blocked; unblock it before it can be the fleet's target" % build)
 
 
 def _set_target(conn, build: str | None, by: str | None, now: int) -> None:
@@ -2674,7 +2689,10 @@ def _set_target(conn, build: str | None, by: str | None, now: int) -> None:
     Re-setting the same target clears them too, so an operator who sees
     canaries on the target can clear them in one call. A canary on any OTHER
     build stays: it is still testing something.
+
+    ValueError for a blocked build, before anything is written.
     """
+    _refuse_blocked(conn, build)
     current = _setting(conn, "target_build")
     ends = sorted({b for b in (current, build) if b})
     if ends:
@@ -2721,6 +2739,7 @@ def promote_canary(conn, worker_id: str, by: str | None = None, now: int | None 
     if not w["target_build"]:
         raise ValueError("%s is not a canary: it follows the fleet" % worker_id)
     build = w["target_build"]
+    _refuse_blocked(conn, build)    # before the override is cleared, not after
     conn.execute("UPDATE workers SET target_build = NULL, target_set_at = NULL WHERE worker_id = ?",
                  (worker_id,))
     _set_target(conn, build, by, now)
@@ -2737,11 +2756,13 @@ def roll_back(conn, by: str | None = None, block: bool = False, now: int | None 
     current, previous = _setting(conn, "target_build"), _setting(conn, "previous_target")
     if not previous:
         raise ValueError("nothing to roll back to: no earlier target is remembered")
+    # Target first: it refuses a blocked `previous` (a second kill switch in a
+    # row), and must do so before `current` is blocked too.
+    _set_target(conn, previous, by, now)
     if block and current:
         blocked = set(json.loads(_setting(conn, "blocked_builds") or "[]"))
         blocked.add(current)
         _set_setting(conn, "blocked_builds", json.dumps(sorted(blocked)), by, now)
-    _set_target(conn, previous, by, now)
     _event(conn, None, by, "rollback",
            "%s -> %s%s" % (current or "(none)", previous, ", blocked" if block else ""), now)
     return previous
@@ -2960,68 +2981,80 @@ def heartbeat(conn, lease_id: str, lease_seconds: int = 3600,
     off the text -- the node writes the line, so it knows; the broker can only
     guess from a grammar three codebases had to keep in step."""
     now = now or _now()
-    row = _by_lease(conn, lease_id)
-    if row is None or _not_theirs(row, worker_ok):
-        return False
-    # A heartbeat cannot extend a lease indefinitely. Past MAX_LEASE_AGE_SECONDS
-    # the case is released here rather than waiting for some other worker's
-    # lease() to notice, so the worker finds out on its very next heartbeat --
-    # it already treats a refused heartbeat as "stop, someone else owns this",
-    # which is exactly the right behaviour for a solve that has been running for
-    # a week. Returning False without releasing would leave it held by a worker
-    # that has been told to let go.
-    leased_at = row["leased_at"] if "leased_at" in row.keys() else None
-    if leased_at is None:
-        # A lease handed out before this column existed. Start its clock now
-        # rather than leaving it exempt forever: NULL means "unknown", and
-        # treating unknown as "not old" would let exactly the cases that predate
-        # the cap -- the ones most likely to be stuck -- escape it permanently.
-        conn.execute("UPDATE cases SET leased_at=? WHERE lease_id=?", (now, lease_id))
-        leased_at = now
-    if leased_at < now - MAX_LEASE_AGE_SECONDS and not _still_progressing(conn, row["case_id"], detail, now):
-        conn.execute(
-            "UPDATE cases SET state='pending', lease_id=NULL, lease_worker=NULL,"
-            " lease_expires=NULL, leased_at=NULL, updated_at=? WHERE case_id=?",
-            (now, row["case_id"]))
-        _event(conn, row["case_id"], row["lease_worker"], "released",
-               "abandoned: held %d days without completing, progress unchanged for %d h"
-               % (MAX_LEASE_AGE_SECONDS // 86400, LEASE_STALL_SECONDS // 3600), now)
-        return False
-    conn.execute("UPDATE cases SET lease_expires=?, updated_at=? WHERE lease_id=?",
-                 (now + lease_seconds, now, lease_id))
-    # The WORKER was heard from too. Only lease, complete and fail used to touch
-    # this, and the dashboard calls a worker Offline after 300 s without it -- so
-    # a node solving a three-hour case, heartbeating every five minutes exactly as
-    # designed, went Offline five minutes in and stayed there until the case
-    # finished. The heartbeat IS the liveness signal; nothing else says a long
-    # solve is alive.
-    conn.execute("UPDATE workers SET last_seen=? WHERE worker_id=?", (now, row["lease_worker"]))
     if detail:
-        # Only when it CHANGED. The worker heartbeats every 5 minutes for the
-        # whole multi-hour solve, and reports "alive" whenever the runner has
-        # not written a progress line yet -- so without this, a six-hour case
-        # leaves ~72 identical rows saying nothing the one before it did not,
-        # and a 30,000-case campaign carries millions of them for the life of
-        # the campaign. A stalled solver dedupes the same way, which is also
-        # the honest record: nothing happened.
-        #
-        # idx_events_case is (case_id, id), so this seeks straight to the case
-        # and reads one row backwards rather than scanning.
-        #
-        # Changed since THIS lease began, not since the case's last line. A
-        # re-leased case whose first line repeated the previous attempt's last
-        # one -- a node before Eddy3D ae59812f says "solve 0/32 dirs · starting"
-        # for hours -- recorded nothing for the whole attempt: the dashboard
-        # showed no current stage, and v2-003a9149ad953d85, leased 1.4 h on
-        # 2026-09-23, read "line changed 7.1 h ago" off its first attempt.
-        previous = conn.execute(
-            "SELECT detail FROM events WHERE case_id = ? AND event = 'progress'"
-            " AND id > COALESCE((SELECT MAX(id) FROM events WHERE case_id = ?"
-            "                    AND event IN ('leased', 'resumed')), 0)"
-            " ORDER BY id DESC LIMIT 1", (row["case_id"], row["case_id"])).fetchone()
-        if previous is None or previous["detail"] != detail:
-            _event(conn, row["case_id"], row["lease_worker"], "progress", detail, now,
-                   stage=stage)
+        detail = detail[:500]     # stored and compared as the same text
+    # One transaction, like complete/fail/release: _by_lease's row lock has to
+    # last until the lease is extended, or a lease() could reclaim it in between.
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        row = _by_lease(conn, lease_id)
+        if row is None or _not_theirs(row, worker_ok):
+            conn.execute("ROLLBACK")
+            return False
+        # A heartbeat cannot extend a lease indefinitely. Past MAX_LEASE_AGE_SECONDS
+        # the case is released here rather than waiting for some other worker's
+        # lease() to notice, so the worker finds out on its very next heartbeat --
+        # it already treats a refused heartbeat as "stop, someone else owns this",
+        # which is exactly the right behaviour for a solve that has been running for
+        # a week. Returning False without releasing would leave it held by a worker
+        # that has been told to let go.
+        leased_at = row["leased_at"] if "leased_at" in row.keys() else None
+        if leased_at is None:
+            # A lease handed out before this column existed. Start its clock now
+            # rather than leaving it exempt forever: NULL means "unknown", and
+            # treating unknown as "not old" would let exactly the cases that predate
+            # the cap -- the ones most likely to be stuck -- escape it permanently.
+            conn.execute("UPDATE cases SET leased_at=? WHERE lease_id=?", (now, lease_id))
+            leased_at = now
+        if leased_at < now - MAX_LEASE_AGE_SECONDS and not _still_progressing(conn, row["case_id"], detail, now):
+            conn.execute(
+                "UPDATE cases SET state='pending', lease_id=NULL, lease_worker=NULL,"
+                " lease_expires=NULL, leased_at=NULL, updated_at=? WHERE case_id=?",
+                (now, row["case_id"]))
+            _event(conn, row["case_id"], row["lease_worker"], "released",
+                   "abandoned: held %d days without completing, progress unchanged for %d h"
+                   % (MAX_LEASE_AGE_SECONDS // 86400, LEASE_STALL_SECONDS // 3600), now)
+            conn.execute("COMMIT")
+            return False
+        conn.execute("UPDATE cases SET lease_expires=?, updated_at=? WHERE lease_id=?",
+                     (now + lease_seconds, now, lease_id))
+        # The WORKER was heard from too. Only lease, complete and fail used to touch
+        # this, and the dashboard calls a worker Offline after 300 s without it -- so
+        # a node solving a three-hour case, heartbeating every five minutes exactly as
+        # designed, went Offline five minutes in and stayed there until the case
+        # finished. The heartbeat IS the liveness signal; nothing else says a long
+        # solve is alive.
+        conn.execute("UPDATE workers SET last_seen=? WHERE worker_id=?", (now, row["lease_worker"]))
+        if detail:
+            # Only when it CHANGED. The worker heartbeats every 5 minutes for the
+            # whole multi-hour solve, and reports "alive" whenever the runner has
+            # not written a progress line yet -- so without this, a six-hour case
+            # leaves ~72 identical rows saying nothing the one before it did not,
+            # and a 30,000-case campaign carries millions of them for the life of
+            # the campaign. A stalled solver dedupes the same way, which is also
+            # the honest record: nothing happened.
+            #
+            # idx_events_case is (case_id, id), so this seeks straight to the case
+            # and reads one row backwards rather than scanning.
+            #
+            # Changed since THIS lease began, not since the case's last line. A
+            # re-leased case whose first line repeated the previous attempt's last
+            # one -- a node before Eddy3D ae59812f says "solve 0/32 dirs · starting"
+            # for hours -- recorded nothing for the whole attempt: the dashboard
+            # showed no current stage, and v2-003a9149ad953d85, leased 1.4 h on
+            # 2026-09-23, read "line changed 7.1 h ago" off its first attempt.
+            previous = conn.execute(
+                "SELECT detail FROM events WHERE case_id = ? AND event = 'progress'"
+                " AND id > COALESCE((SELECT MAX(id) FROM events WHERE case_id = ?"
+                "                    AND event IN ('leased', 'resumed')), 0)"
+                " ORDER BY id DESC LIMIT 1", (row["case_id"], row["case_id"])).fetchone()
+            if previous is None or previous["detail"] != detail:
+                _event(conn, row["case_id"], row["lease_worker"], "progress", detail, now,
+                       stage=stage)
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
     return True
 
 
@@ -3529,12 +3562,15 @@ def decode_umag(blob: bytes) -> dict[str, Any]:
         nx, ny = int(header["nx"]), int(header["ny"])
         for k in ("x0", "y0", "spacing_m", "height_m"):
             header[k] = float(header[k])
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:    # int(inf), float(10**400)
         raise ValueError(f"header grid is not numeric: {exc}") from None
     if nx <= 0 or ny <= 0 or nx * ny > FIELD_MAX_POINTS:
         raise ValueError(f"grid {nx} x {ny} is not one this broker stores")
     if header["spacing_m"] <= 0 or not math.isfinite(header["spacing_m"]):
         raise ValueError("spacing_m must be a positive number")
+    for k in ("x0", "y0", "height_m"):
+        if not math.isfinite(header[k]):
+            raise ValueError(f"{k} must be a finite number")
     body = len(raw) - 12 - hlen
     if body != 4 * nx * ny:
         raise ValueError(f"body is {body} bytes; a {nx} x {ny} float32 field is {4 * nx * ny}")
@@ -3686,7 +3722,8 @@ def _backfill_field(conn, case_id: str, direction: str, header: dict[str, Any], 
         if case is None or case["state"] != "done":
             conn.execute("ROLLBACK")
             return "no_case" if case is None else "not_done"
-        if conn.execute("SELECT 1 FROM case_fields WHERE case_id=? AND direction=? AND height_m=?",
+        if conn.execute("SELECT 1 FROM case_fields WHERE case_id=? AND direction=?"
+                        " AND ABS(height_m - ?) < 1e-6",
                         (case_id, direction, header["height_m"])).fetchone():
             conn.execute("ROLLBACK")
             return "exists"
@@ -5011,7 +5048,9 @@ def _note_solve_report(conn, case_id: str, solve: dict[str, Any], worker: str | 
     if xs and it < xs[-1]:
         xs, cols = [], {}
     for name in point:
-        cols.setdefault(name, [None] * len(xs))
+        # Each report may name different fields: the series' columns are capped too.
+        if name in cols or len(cols) < RESIDUAL_MAX_FIELDS:
+            cols.setdefault(name, [None] * len(xs))
     for name, col in cols.items():
         col.append(point.get(name))
     xs.append(_whole(it))
@@ -5119,18 +5158,23 @@ def cancel_case(conn, case_id: str, by: str | None, reason: str | None = None,
             raise ValueError("%s is %s, not leased: nothing to pull it off" % (case_id, row["state"]))
         said = "pulled off %s by %s%s" % (row["lease_worker"], by or "?",
                                           (": " + reason) if reason else "")
+        # Guarded on the state it was read in: on Postgres a complete() can commit
+        # between the SELECT and here, and a done case must not go back to pending.
         if park:
-            conn.execute(
+            pulled = conn.execute(
                 "UPDATE cases SET state='quarantined', lease_id=NULL, lease_worker=NULL,"
                 " lease_expires=NULL, leased_at=NULL,"
                 " attempts=CASE WHEN attempts > 0 THEN attempts - 1 ELSE 0 END,"
-                " last_error=?, updated_at=? WHERE case_id=?", (said[:4000], now, case_id))
+                " last_error=?, updated_at=? WHERE case_id=? AND state='leased'",
+                (said[:4000], now, case_id)).rowcount
         else:
-            conn.execute(
+            pulled = conn.execute(
                 "UPDATE cases SET state='pending', lease_id=NULL, lease_worker=NULL,"
                 " lease_expires=NULL, leased_at=NULL,"
                 " attempts=CASE WHEN attempts > 0 THEN attempts - 1 ELSE 0 END,"
-                " updated_at=? WHERE case_id=?", (now, case_id))
+                " updated_at=? WHERE case_id=? AND state='leased'", (now, case_id)).rowcount
+        if not pulled:
+            raise ValueError("%s is no longer leased: nothing to pull it off" % case_id)
         _event(conn, case_id, row["lease_worker"], "cancelled",
                said + (", parked" if park else ", requeued"), now)
         conn.execute("COMMIT")
@@ -5997,7 +6041,8 @@ def get_case(conn, case_id: str) -> dict[str, Any] | None:
 @_locked
 def purge_cases(conn, recipe: str | None = None, state: str | None = None,
                 expect: int | None = None, dry_run: bool = False) -> dict[str, Any]:
-    """Delete cases (and their events, footprints, labels and residual series) from the campaign.
+    """Delete cases (and their events, footprints, labels, residual series, parts,
+    blobs, fields and artifacts) from the campaign.
 
     This is the one destructive operation in the API, and it exists because the
     alternative people reach for is a psql session against production. Three
@@ -6047,6 +6092,9 @@ def purge_cases(conn, recipe: str | None = None, state: str | None = None,
         conn.execute(f"DELETE FROM footprints WHERE case_id IN ({sub})", params)
         conn.execute(f"DELETE FROM case_labels WHERE case_id IN ({sub})", params)
         conn.execute(f"DELETE FROM case_residuals WHERE case_id IN ({sub})", params)
+        # Or a case re-added under the same id inherits the old one's parts and fields.
+        for table in ("case_parts", "case_blobs", "case_fields", "case_artifacts"):
+            conn.execute(f"DELETE FROM {table} WHERE case_id IN ({sub})", params)
         cur = conn.execute("DELETE FROM cases" + clause, params)
         out["deleted"] = int(cur.rowcount or 0)
         conn.execute("COMMIT")
@@ -6843,7 +6891,7 @@ def respec_cases(conn, recipe: str, *, case_ids: list[str] | None = None,
             " FROM events WHERE event IN ('failed', 'quarantined') GROUP BY case_id) f"
             " ON f.id = e.id").fetchall() if needle in (r["detail"] or "").lower()]
     cols = ("SELECT case_id, spec, recipe, state, lease_worker, city_cluster, lcz, split,"
-            " priority, max_attempts FROM cases")
+            " priority, max_attempts, needs_case FROM cases")
     rows: list[dict[str, Any]] = []
     for i in range(0, len(wanted), 500):
         part = wanted[i:i + 500]
@@ -6905,7 +6953,7 @@ def respec_cases(conn, recipe: str, *, case_ids: list[str] | None = None,
     now = now or _now()
     # The same row add_cases writes for this site and recipe.
     insert_sql = ("INSERT INTO cases (case_id, spec, recipe, city_cluster, lcz, split, priority,"
-                  " max_attempts, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)")
+                  " max_attempts, created_at, updated_at, needs_case) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
     moved = 0
     conn.execute("BEGIN IMMEDIATE")
     try:
@@ -6922,7 +6970,7 @@ def respec_cases(conn, recipe: str, *, case_ids: list[str] | None = None,
                 spec = dict(m["spec"], recipe=recipe)
                 conn.execute(insert_sql, (new, json.dumps(spec, sort_keys=True), recipe,
                                           m["city_cluster"], m["lcz"], m["split"], m["priority"],
-                                          m["max_attempts"], now, now))
+                                          m["max_attempts"], now, now, m["needs_case"]))
                 for lab in conn.execute("SELECT key, value FROM case_labels WHERE case_id=?",
                                         (old,)).fetchall():
                     conn.execute("INSERT INTO case_labels(case_id, key, value) VALUES (?,?,?)",

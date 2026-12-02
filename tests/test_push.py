@@ -457,13 +457,13 @@ def test_a_410_drops_the_subscription_and_other_failures_count_up(app, admin, co
     flaky, _, _ = browser(2)
     subscribe(admin, gone, ["queue_empty"])
     subscribe(admin, flaky, ["queue_empty"])
-    out = Outbox(lambda s: 410 if s["endpoint"] == gone["endpoint"] else 503)
+    out = Outbox(lambda s: 410 if s["endpoint"] == gone["endpoint"] else 403)
     notice = [push.Notice("queue_empty", "Queue empty", "x", "/")]
     counts = push.deliver(conn, notice, int(time.time()), send=out)
     assert counts == {"sent": 0, "failed": 1, "dropped": 1}
     assert db.push_subscription(conn, gone["endpoint"]) is None
     row = db.push_subscription(conn, flaky["endpoint"])
-    assert row["failures"] == 1 and "503" in row["last_error"]
+    assert row["failures"] == 1 and "403" in row["last_error"]
     for _ in range(push.DROP_AFTER - 1):
         push.deliver(conn, notice, int(time.time()), send=out)
     assert db.push_subscription(conn, flaky["endpoint"]) is None, "ten refusals in a row"

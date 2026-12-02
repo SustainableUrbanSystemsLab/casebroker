@@ -18,8 +18,9 @@ A case is in one of these states here:
   a copy (rsync, a sync tool) need not arrive in the order it was written;
 - ``partial``: parts and no case archive -- the node stopped, or is still
   solving;
-- ``corrupt``: a part is here but its sha256 is not the one the manifest names
-  (only with ``verify``).
+- ``corrupt``: the case archive cannot be read as a tar (0 bytes, cut short), or
+  a part is here but its sha256 is not the one the manifest names (only with
+  ``verify``).
 
 run_case.sh and nodes from before parts write only ``<case>.tar.gz``, with no
 ``parts`` in the manifest: ``complete``, as they always were.
@@ -79,7 +80,8 @@ def case_ids(done: Path) -> list[str]:
 
 
 def read_manifest(archive: Path, case_id: str) -> dict | None:
-    """``<case>/manifest.json`` out of a case archive, or None when it has none."""
+    """``<case>/manifest.json`` out of a case archive, or None when it has none.
+    tarfile.ReadError when the archive itself cannot be read: that is not "no manifest"."""
     try:
         with tarfile.open(archive, "r:gz") as tf:
             for name in (f"{case_id}/manifest.json", "manifest.json"):
@@ -89,8 +91,11 @@ def read_manifest(archive: Path, case_id: str) -> dict | None:
                     continue
                 f = tf.extractfile(member)
                 return json.load(f) if f else None
-    except (OSError, tarfile.TarError, json.JSONDecodeError):
+    except json.JSONDecodeError:
         return None
+    except (OSError, EOFError, tarfile.TarError) as e:
+        # EOFError is a gzip cut short: a copy that stopped half way.
+        raise tarfile.ReadError(f"{archive.name}: {e}") from e
     return None
 
 
@@ -111,10 +116,14 @@ def status(done: Path, case_id: str, verify: bool = False) -> CaseArchives:
     if not archive.is_file():
         return CaseArchives(case_id, "partial" if parts else "missing", None, parts)
 
-    manifest = read_manifest(archive, case_id) or {}
-    named = manifest.get("parts") or []
+    try:
+        manifest = read_manifest(archive, case_id) or {}
+    except tarfile.ReadError:
+        return CaseArchives(case_id, "corrupt", archive, parts)
+    # A part with no archive name names nothing to wait for.
+    named = [p for p in manifest.get("parts") or [] if p.get("archive")]
     present = {p.name: p for p in parts}
-    missing = [p["archive"] for p in named if p.get("archive") not in present]
+    missing = [p["archive"] for p in named if p["archive"] not in present]
     corrupt = []
     if verify:
         for p in named:

@@ -477,14 +477,22 @@ def _normal(result: Any) -> Delivery:
     return Delivery(None, "no answer")
 
 
+def _note(conn, endpoint: str, d: Delivery, now) -> str:
+    # Only a 4xx is the push service refusing THIS subscription. Not reached, a 5xx
+    # and a 429 are its own trouble: an outage must not count toward dropping a
+    # browser that is still there, so those are logged and not recorded.
+    if d.error and not (d.status is not None and 400 <= d.status < 500 and d.status != 429):
+        return "failed"
+    return db.note_push_delivery(conn, endpoint, error=d.error, gone=d.status in (404, 410),
+                                 drop_after=DROP_AFTER, now=now)
+
+
 def _deliver_one(conn, send, sub, payload, ttl, urgency, now) -> str:
     try:
         d = _normal(send(sub, payload, ttl=ttl, urgency=urgency))
     except Exception as e:                                # noqa: BLE001
         d = Delivery(None, f"could not send ({type(e).__name__})")
-    gone = d.status in (404, 410)
-    outcome = db.note_push_delivery(conn, sub["endpoint"], error=d.error, gone=gone,
-                                    drop_after=DROP_AFTER, now=now)
+    outcome = _note(conn, sub["endpoint"], d, now)
     if d.error:
         # The host only: the rest of an endpoint is the browser's address.
         host = urllib.parse.urlsplit(sub["endpoint"]).hostname
@@ -805,8 +813,7 @@ def send_test(conn, sub: dict[str, Any], *, send=None, now: int | None = None) -
         d = _normal((send or make_sender(conn))(sub, payload, ttl=300, urgency="normal"))
     except Exception as e:                                # noqa: BLE001
         d = Delivery(None, f"could not send ({type(e).__name__})")
-    outcome = db.note_push_delivery(conn, sub["endpoint"], error=d.error, gone=d.status in (404, 410),
-                                    drop_after=DROP_AFTER, now=now)
+    outcome = _note(conn, sub["endpoint"], d, now)
     return {"ok": d.error is None, "status": d.status, "error": d.error, "dropped": outcome == "dropped"}
 
 

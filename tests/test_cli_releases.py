@@ -119,6 +119,10 @@ def test_target_promote_and_rollback_from_the_terminal(broker, capsys):
     broker.post("/v1/lease", headers=W, json={"worker_id": "mac", "build": OLD, "platform": "osx-arm64"})
     assert cli.main(["release", "target", NEW, *BASE]) == 1
     assert "no file for osx-arm64" in capsys.readouterr().err
+    # ...but not for a blocked build: every node would be refused its lease.
+    assert cli.main(["release", "target", NEW, "--force", *BASE]) == 1
+    assert "is blocked" in capsys.readouterr().err
+    assert broker.put("/v1/releases/policy", json={"blocked_builds": []}).status_code == 200
     assert cli.main(["release", "target", NEW, "--force", *BASE]) == 0
     assert cli.main(["release", "target", "none", *BASE]) == 0
     assert broker.get("/v1/releases", headers=W).json()["target_build"] is None

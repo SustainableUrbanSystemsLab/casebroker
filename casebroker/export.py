@@ -557,6 +557,9 @@ def _run(opts: Options, http, say: Callable[[str], None]) -> int:
     rows = select(http, opts)
     out = opts.out
     out.mkdir(parents=True, exist_ok=True)
+    # The card is written last; an old one must not vouch for arrays this run is
+    # about to replace. No card = an export that did not finish.
+    (out / CARD).unlink(missing_ok=True)
     store = None
     if opts.fields:
         import zarr

@@ -1454,12 +1454,6 @@
   .skel-text { display: block; height: 0.75em; margin: 0.375em 0; max-width: 100%; border-radius: 4px; }
   .skel-block { display: block; max-width: 100%; border-radius: 6px; }
   .skel-pill { display: block; max-width: 100%; border-radius: 999px; }
-  .skel-circle { display: inline-block; flex: none; border-radius: 50%; }
-  .skel-w-30 { width: 30%; }
-  .skel-w-45 { width: 45%; }
-  .skel-w-60 { width: 60%; }
-  .skel-w-75 { width: 75%; }
-  .skel-w-90 { width: 90%; }
   /* An existing element worn as its own placeholder: it keeps its box, its
      text goes. For a chip whose words are wrong until data arrives ("0
      active" before anyone has asked how many are). */
@@ -2776,7 +2770,6 @@
       };
     };
     const zAt = sampler(hasTerr ? terr : null);       // metres above the low point
-    const canAt = sampler(hasCan ? can : null);       // canopy height, metres
 
     // -- Plan view ----------------------------------------------------------
     // Ground first, then canopy, then buildings: the order the site is built in,
@@ -4472,7 +4465,8 @@
       // At boot, one it does not name leaves the saved preference alone.
       const scope = boot ? (r.recipe || recipeScope) : (r.recipe || "");
       const rescope = scope !== recipeScope;
-      if (rescope) { recipeScope = scope; query = true; }
+      // Another scope's done count is not a case finishing: baseline again.
+      if (rescope) { recipeScope = scope; query = true; notifySeen = null; notifyPrevDone = null; }
       if (!boot) {
         applyDrawers(r);
         if (query) {
@@ -4606,10 +4600,8 @@
     $("roBanner").style.display = "flex";
   }
 
-  let autoTimer = null;
   let countdownTimer = null;
   let nextRefreshSeconds = 60;
-  const AUTO_REFRESH_MS = 60000;
 
   function showErr(msg) {
     const e = $("err");
@@ -5062,7 +5054,6 @@
   }
 
   const STATE_ORDER = ["pending", "leased", "done", "quarantined"];
-  const STATE_LABEL = { pending: "Pending", leased: "Leased", done: "Done", quarantined: "Quarantined" };
 
   /// The header's recipe selector, from status's `by_recipe`: hidden while the
   /// campaign holds one recipe and the page is not scoped to another.
@@ -5097,7 +5088,8 @@
     const totalCases = doneCount + leasedCount + pendingCount + quarantinedCount;
 
     // Update Overall Progress Bar
-    const pct = totalCases > 0 ? ((doneCount / totalCases) * 100).toFixed(1) : 0;
+    // Floored, not rounded: 4,998 of 5,000 is 99.9%, and 100 means all of them.
+    const pct = totalCases > 0 ? (Math.floor(doneCount * 1000 / totalCases) / 10).toFixed(1) : 0;
     $("progressPct").textContent = `${pct}% completed (${doneCount.toLocaleString()} / ${totalCases.toLocaleString()})`;
     if (totalCases > 0) {
       const bar = $("campaignProgressBar");
@@ -5203,7 +5195,7 @@
           const spPending = row["pending"] || 0;
           const spQuar = row["quarantined"] || 0;
           const spTotal = spDone + spLeased + spPending + spQuar;
-          const spPct = spTotal > 0 ? Math.round((spDone / spTotal) * 100) : 0;
+          const spPct = spTotal > 0 ? Math.floor(spDone * 100 / spTotal) : 0;
 
           return `<tr>
             <td><span class="chip mono">${esc(sp)}</span></td>
@@ -8218,13 +8210,15 @@
   async function checkFinished(doneCount) {
     if (!$("notifyDone").checked || !notifySupported() || Notification.permission !== "granted") return;
     let page;
+    const scope = recipeScope;
     try {
       // Most-recently-touched first, so a page of 25 covers far more than one
-      // 60 s refresh ever finishes.
-      page = await api("/v1/cases?state=done&limit=25");
+      // 60 s refresh ever finishes. Scoped like the count it is compared with.
+      page = await api("/v1/cases?state=done&limit=25" + recipeQuery("&"));
     } catch (e) {
       return;   // a failed poll is not an event; the next one re-checks
     }
+    if (scope !== recipeScope) return;   // the scope moved under this poll: not its baseline
     const ids = (page.cases || []).map((c) => c.case_id);
     if (notifySeen === null) {           // first poll after enabling: baseline only
       notifySeen = new Set(ids);
@@ -10545,6 +10539,7 @@
   // (renderStatus, renderCasesTable). 0: nobody has claimed them yet.
   let refreshGen = 0;        // the newest refresh() started
   let skelOwner = 0;         // the refresh() the skeletons wait on
+  let refreshEnded = 0;      // the newest refresh() that has exited
   let skelClaim = false;     // the next refresh() to start claims them
 
   /// A load is starting and the region has nothing from it yet: the status
@@ -10659,6 +10654,15 @@
       $("authNotice").style.display = "none";
       $("signInNotice").style.display = "none";
       const st = await statusP;
+      // A newer refresh started meanwhile (another recipe scope, say): this
+      // answer is for a question nobody is asking, and landing late it would
+      // overwrite the newer one. The newer refresh inherits the skeletons.
+      // Only while it is still in flight: one that has already exited would never
+      // take them down.
+      if (rid !== refreshGen) {
+        if (rid === skelOwner && refreshEnded < refreshGen) skelOwner = refreshGen;
+        return;
+      }
       lastStatus = st;
       statusBroker = broker;
       // The same credential now reads this broker, so a dataset read refused
@@ -10698,7 +10702,9 @@
       // case already asked for it while the table was drawn).
       if (datasetOpen()) datasetPeek();
       checkStarts(st);
-      if (browserEvents().has("done")) await checkFinished(st.by_state?.["done"] ?? null);
+      // Not once superseded: this count is the old scope's, and the ids
+      // checkFinished asks for would be the new one's.
+      if (rid === refreshGen && browserEvents().has("done")) await checkFinished(st.by_state?.["done"] ?? null);
       nextRefreshSeconds = 60;
     } catch (e) {
       // On error, re-show the connect form so the user can fix credentials
@@ -10722,7 +10728,9 @@
         showErr("Could not reach the E3D Simulation Broker: " + e.message);
       }
     } finally {
-      if (refreshIcon) refreshIcon.classList.remove("spin");
+      if (rid > refreshEnded) refreshEnded = rid;
+      // A superseded refresh leaves the spinner to the one still in flight.
+      if (refreshIcon && rid === refreshGen) refreshIcon.classList.remove("spin");
       // The auth gate returns, the catch touches none of the panels, and a
       // throw inside renderStatus skips the case table: each would have left a
       // skeleton shimmering over a load that is no longer happening. Only the
@@ -10753,7 +10761,6 @@
   }
 
   function setAutoRefresh(on) {
-    if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
     if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
     if (on) {
       nextRefreshSeconds = 60;
@@ -11296,6 +11303,7 @@
   // Scopes the status counts, the ETA, the case browser and the dataset at once.
   $("recipeScope").addEventListener("change", (e) => {
     recipeScope = e.target.value;
+    notifySeen = null; notifyPrevDone = null;   // another scope's count is not a case finishing
     try { localStorage.setItem(LS_RECIPE, recipeScope); } catch (err) {}
     caseList.offset = 0;
     caseList.singleId = null;
@@ -11412,7 +11420,9 @@
 
   // Keyboard shortcuts
   window.addEventListener("keydown", (e) => {
-    if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+    // Typing anywhere, and browser chords (Cmd+R), are not these shortcuts.
+    if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) || e.target.isContentEditable
+        || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "r" || e.key === "R") {
       userRefresh();
     } else if (e.key === "/") {

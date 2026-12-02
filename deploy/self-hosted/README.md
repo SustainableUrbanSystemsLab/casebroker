@@ -8,7 +8,7 @@ push main ─► CI: tests, image smoke test ─► publish-image: ghcr.io/…/c
                                                   │
 server: Watchtower (polls every 10 min, label-enabled) ─► pulls :latest, recreates `casebroker`
                                                   │
-CI: deploy-check ─► polls $BROKER_URL/healthz until `commit` is this push
+nothing checks that the new image went live: `curl https://<broker-host>/healthz`, `commit` must be this push
 ```
 
 Traffic: `<broker-host>` ─► Cloudflare (proxied) ─► the host reverse
@@ -37,9 +37,9 @@ proxy :443 ─► `127.0.0.1:8010` ─► broker ─► `postgres:5432`.
    human out.
 6. **DNS.** Cloudflare ▸ your zone ▸ a proxied record for the broker host,
    the same as the server's other proxied hostnames.
-7. **CI.** Repo ▸ Settings ▸ Variables ▸ `BROKER_URL` =
-   `https://<broker-host>`. Until it is set, `deploy-check` is
-   skipped.
+7. **Check a deploy by hand.** No CI job watches the server. About ten minutes
+   after a push, `curl https://<broker-host>/healthz` must show that push's
+   sha in `commit`.
 
 ## The part store: the cases themselves
 
@@ -117,7 +117,8 @@ Workers hold leases, so do this in a quiet window.
    `CASEBROKER_WRITE_TOKENS` moved via `.env`.
 5. Keep Supabase for a week as the fallback, then retire it. (Done for
    Render on 2026-10-06: the service and its `deploy-smoke-test` CI job are
-   gone; `deploy-check` is the production deploy check.)
+   gone, and no CI job checks the production deploy now: compare `commit` in
+   `/healthz` by hand.)
 
 ## Roll back
 
@@ -127,10 +128,16 @@ project. Watchtower leaves a pinned tag alone unless that tag itself moves.
 
 ## Backups
 
-The data directory is not safe to copy while Postgres runs. A nightly cron job (root) that dumps instead:
+The data directory is not safe to copy while Postgres runs. A nightly cron job (root) that dumps instead.
+Put it in a script and call the script from cron: a `%` in a crontab line is a
+newline, so `date +%F` breaks when pasted there.
 
 ```bash
-docker exec postgres pg_dump -U admin -Fc casebroker \
-  > /srv/docker/casebroker/backup/casebroker_$(date +%F).dump
-find /srv/docker/casebroker/backup -name '*.dump' -mtime +14 -delete
+#!/bin/sh
+# One && chain: a failed dump leaves no .dump behind and prunes nothing.
+d=/srv/docker/casebroker/backup
+f="$d/casebroker_$(date +%F).dump"
+docker exec postgres pg_dump -U admin -Fc casebroker > "$d/dump.tmp" \
+  && mv "$d/dump.tmp" "$f" \
+  && find "$d" -name '*.dump' -mtime +14 -delete
 ```

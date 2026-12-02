@@ -227,7 +227,9 @@ DSN_FILES = (".env", "../.env", "DBSTRING.md", "DBSTRIG.md")
 DSN_GLOBS = ("../*/.env",)
 MAX_SCANNED_BYTES = 1 << 20
 
-DSN_RE = r"postgres(?:ql)?://([^:\s]+):([^@\s]+)@([^:/\s]+):(\d+)/(\w+)"
+# The query string is part of the DSN: without "?sslmode=disable" the self-hosted
+# Postgres (no TLS) reads as broken. It does not end in the sentence's own "." or ",".
+DSN_RE = r"postgres(?:ql)?://([^:\s]+):([^@\s]+)@([^:/\s]+):(\d+)/([\w-]+)(?:\?[^\s\"'`<>)]*[^\s\"'`<>).,;])?"
 
 
 def _redact(dsn: str) -> str:
@@ -317,8 +319,10 @@ def _check_dsn(dsn):
                      "(the broker check below uses the service's own connection)")
         return None, lines
     try:
-        sep = "&" if "?" in dsn else "?"
-        with psycopg.connect(dsn + sep + "sslmode=require", connect_timeout=20) as c:
+        # TLS unless the DSN says otherwise, as db.connect does.
+        if "sslmode=" not in dsn:
+            dsn += ("&" if "?" in dsn else "?") + "sslmode=require"
+        with psycopg.connect(dsn, connect_timeout=20) as c:
             with c.cursor() as cur:
                 cur.execute("SELECT current_user, version()")
                 who, ver = cur.fetchone()
@@ -1159,6 +1163,7 @@ def cmd_archives(args) -> int:
         mesh = "mesh" if any(p.name.endswith(".mesh.tar.gz") for p in c.parts) else "no mesh"
         extra = f" · missing {', '.join(c.missing)}" if c.missing else ""
         extra += f" · sha256 mismatch {', '.join(c.corrupt)}" if c.corrupt else ""
+        extra += " · archive unreadable" if c.state == "corrupt" and not c.corrupt else ""
         print(f"{c.case_id}  {c.state:<8}  {mesh}, {dirs} direction part(s){extra}")
     counts: dict[str, int] = {}
     for c in found:

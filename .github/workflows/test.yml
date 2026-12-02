@@ -20,6 +20,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Least privilege: a job that needs more (publish-image) says so itself.
+permissions:
+  contents: read
+
 jobs:
   # The version stalled twice: four merges after v0.2.0, then thirty-seven after
   # v0.3.0 including seven features, both times with every test green. Tagging
@@ -54,7 +58,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3
       # --extra export: tests/test_export.py writes Parquet and Zarr, which the
       # server does not depend on; without the extra those tests skip, silently.
       - run: uv run --extra export --with pytest --with httpx python -m pytest tests/ --ignore=tests/test_db_postgres.py -v
@@ -74,7 +78,7 @@ jobs:
         ports: ["5432:5432"]
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3
       - run: uv run --with pytest python -m pytest tests/test_db_postgres.py -v
         env:
           # Disposable, so the DDL the reconciler tests need is free of
@@ -179,11 +183,11 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+      # docker is on the runner: no third-party action gets to hold the token.
+      - name: Log in to GHCR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Build and push
         run: |
           # GHCR requires a lowercase repository path; the org name is not.

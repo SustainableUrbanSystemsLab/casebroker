@@ -44,7 +44,7 @@ jobs:
         with:
           fetch-depth: 0   # full history AND tags; both are read below
 
-      - uses: astral-sh/setup-uv@v3
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3
 
       # ── 1. The version this commit declares ───────────────────────────────
       - name: Read version from pyproject.toml
@@ -159,7 +159,7 @@ jobs:
         run: |
           tag="${{ steps.plan.outputs.tag }}"
           is_prerelease=false
-          if echo "$tag" | grep -qE '-(alpha|beta|rc)'; then
+          if echo "$tag" | grep -qE -e '-(alpha|beta|rc)'; then
             is_prerelease=true
           fi
 

@@ -39,6 +39,10 @@ on:
     - cron: "17 6 * * *"     # daily: the node release moves without a push here
   workflow_dispatch:
 
+# Least privilege: nothing here writes to this repository.
+permissions:
+  contents: read
+
 jobs:
   contract:
     name: broker <-> E3D node
@@ -51,7 +55,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3
       - name: The newest published node, checked against its release.json
         env:
           GH_TOKEN: ${{ secrets.E3D_RELEASE_READ_TOKEN }}

@@ -2185,8 +2185,10 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         return out
 
     @app.get("/v1/node/release", dependencies=[Depends(require_node)])
-    def node_release(request: Request, worker_id: str, platform: str | None = None,
-                     build: str | None = None, failed_build: str | None = None,
+    def node_release(request: Request, worker_id: str,
+                     platform: str | None = Query(None, max_length=32),
+                     build: str | None = Query(None, max_length=96),
+                     failed_build: str | None = None,
                      failed_reason: str | None = None, state: str | None = None,
                      unfit: str | None = None, cpu: str | None = None) -> dict[str, Any]:
         """What this node should be running. Asked before every lease, and
@@ -2312,7 +2314,10 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         if "build" in body.model_fields_set:
             if body.build:
                 _guard_target(body.build, force=body.force)
-            db.set_target(conn, body.build, by=user["username"])
+            try:
+                db.set_target(conn, body.build, by=user["username"])
+            except ValueError as exc:  # a blocked build: the database refuses it
+                raise HTTPException(409, str(exc))
         return _catalog()
 
     @app.put("/v1/releases/policy")
@@ -2610,6 +2615,17 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
             raise HTTPException(404, "this broker stores no parts (CASEBROKER_PARTS_DIR is not set)")
         return store
 
+    # An async route is not bounded by REQUEST_CONCURRENCY, and each chunk is held in
+    # memory whole (64 MiB at most): this many at once, the rest wait their turn.
+    import asyncio
+    upload_slots = asyncio.Semaphore(max(1, int(os.environ.get("CASEBROKER_UPLOAD_CONCURRENCY", "8"))))  # 0 would hang every upload
+
+    def _chunk_fits(request: Request) -> None:
+        """413 from the Content-Length alone, before a byte of the body is read."""
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > partstore.MAX_CHUNK:
+            raise HTTPException(413, f"a chunk is at most {partstore.MAX_CHUNK} bytes")
+
     def _kind(part: str) -> str:
         return "mesh" if part == "mesh" else ("archive" if part == db.BLOB_ARCHIVE else "direction")
 
@@ -2700,22 +2716,24 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
             raise HTTPException(409, f"{size} bytes is not the size reported for this part ({want['bytes']})")
         if _kind(part) not in keep:
             raise HTTPException(409, f"this broker does not keep {_kind(part)} parts")
-        body = bytearray()
-        async for piece in request.stream():
-            body += piece
-            if len(body) > partstore.MAX_CHUNK:
-                raise HTTPException(413, f"a chunk is at most {partstore.MAX_CHUNK} bytes")
-        if not body:
-            raise HTTPException(422, "the chunk is empty")
-        sha = want["sha256"]
-        # Off the event loop, like every database call in an async route (see put_field):
-        # who is asking is two lookups, each waiting for a PgPool session.
-        by = await anyio.to_thread.run_sync(_by, request)
-        try:
-            await anyio.to_thread.run_sync(st.admit, sha, size)
-            new = await anyio.to_thread.run_sync(st.append, sha, size, offset, [body])
-        except partstore.PartStoreError as exc:
-            raise _refused(exc)
+        _chunk_fits(request)
+        async with upload_slots:
+            body = bytearray()
+            async for piece in request.stream():
+                body += piece
+                if len(body) > partstore.MAX_CHUNK:
+                    raise HTTPException(413, f"a chunk is at most {partstore.MAX_CHUNK} bytes")
+            if not body:
+                raise HTTPException(422, "the chunk is empty")
+            sha = want["sha256"]
+            # Off the event loop, like every database call in an async route (see put_field):
+            # who is asking is two lookups, each waiting for a PgPool session.
+            by = await anyio.to_thread.run_sync(_by, request)
+            try:
+                await anyio.to_thread.run_sync(st.admit, sha, size)
+                new = await anyio.to_thread.run_sync(st.append, sha, size, offset, [body])
+            except partstore.PartStoreError as exc:
+                raise _refused(exc)
         if new < size:
             return {"state": "partial", "offset": new}
         st.verify_in_background(sha, size, lambda s: _stored(case_id, part, s, size, by))
@@ -2920,19 +2938,21 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         import anyio
         st = _parts_store()
         row = await anyio.to_thread.run_sync(_release, build, platform)
-        body = bytearray()
-        async for piece in request.stream():
-            body += piece
-            if len(body) > partstore.MAX_CHUNK:
-                raise HTTPException(413, f"a chunk is at most {partstore.MAX_CHUNK} bytes")
-        if not body:
-            raise HTTPException(422, "the chunk is empty")
-        sha = row["sha256"]
-        try:
-            await anyio.to_thread.run_sync(lambda: st.admit(sha, size, enforce_max=False))
-            new = await anyio.to_thread.run_sync(st.append, sha, size, offset, [body])
-        except partstore.PartStoreError as exc:
-            raise _refused(exc)
+        _chunk_fits(request)
+        async with upload_slots:
+            body = bytearray()
+            async for piece in request.stream():
+                body += piece
+                if len(body) > partstore.MAX_CHUNK:
+                    raise HTTPException(413, f"a chunk is at most {partstore.MAX_CHUNK} bytes")
+            if not body:
+                raise HTTPException(422, "the chunk is empty")
+            sha = row["sha256"]
+            try:
+                await anyio.to_thread.run_sync(lambda: st.admit(sha, size, enforce_max=False))
+                new = await anyio.to_thread.run_sync(st.append, sha, size, offset, [body])
+            except partstore.PartStoreError as exc:
+                raise _refused(exc)
         if new < size:
             return {"state": "partial", "offset": new}
         st.verify_in_background(sha, size, _release_stored)
