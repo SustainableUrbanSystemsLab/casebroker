@@ -8,6 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.54] - 2026-12-02
+
+### Added
+
+- **`docker kill -s USR1 casebroker` prints every thread's stack to the container log**, and
+  the broker carries on. On 2026-12-02 the live broker hung twice for an hour: an unknown path
+  still answered its 404 in 0.3 s, while `/healthz`, the dashboard and every node call waited
+  until the proxy's 60 s 504. Every request thread was blocked on something, and nothing in the
+  log said what. The hang started minutes after the broker restarted, and both evenings
+  followed a Postgres restart (`the database system is shutting down`).
+
 ## [0.49.53] - 2026-12-01
 
 ### Changed

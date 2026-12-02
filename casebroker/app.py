@@ -24,6 +24,7 @@ See ``docs/operations.md`` for the first-run sequence.
 from __future__ import annotations
 
 import email.utils
+import faulthandler
 import gzip
 import hashlib
 import hmac
@@ -33,6 +34,7 @@ import contextlib
 import os
 import re
 import secrets
+import signal
 import struct
 import threading
 import time
@@ -48,6 +50,12 @@ from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddle
 from pydantic import BaseModel, Field
 
 from . import __version__, auth, dataset, db, footprints, ids, partstore, places, push, umag
+
+# `docker kill -s USR1 casebroker` prints every thread's stack to the container log and the
+# broker carries on. 2026-12-02 it hung for an hour -- unknown paths answered, every request
+# thread waited on something -- and nothing said what (tests/test_thread_dump.py).
+if hasattr(signal, "SIGUSR1"):
+    faulthandler.register(signal.SIGUSR1, all_threads=True)
 
 MAX_LEASE_SECONDS = 24 * 3600
 
