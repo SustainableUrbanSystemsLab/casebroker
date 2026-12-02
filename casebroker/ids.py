@@ -40,9 +40,15 @@ def _digest(*parts: str) -> str:
     return h.hexdigest()
 
 
+def _coord(v: float) -> str:
+    s = f"{v:.{COORD_QUANT}f}"
+    # A value a hair below zero rounds to "-0.00000": the same place as "0.00000".
+    return s[1:] if float(s) == 0 and s.startswith("-") else s
+
+
 def site_key(lat: float, lon: float) -> str:
     """Quantised coordinate string. The canonical spelling of "where"."""
-    return f"{lat:.{COORD_QUANT}f},{lon:.{COORD_QUANT}f}"
+    return f"{_coord(lat)},{_coord(lon)}"
 
 
 def case_id(lat: float, lon: float, recipe: str) -> str:
@@ -56,8 +62,22 @@ def case_id(lat: float, lon: float, recipe: str) -> str:
     return f"{ID_SCHEME}-{_digest(site_key(lat, lon), recipe)[:16]}"
 
 
+def legacy_case_ids(lat: float, lon: float, recipe: str) -> list[str]:
+    """The ids this site could have had while "-0.00000" was spelled apart from
+    "0.00000"; empty unless a coordinate quantises to zero. A case already stored
+    under one keeps it: ids are permanent, so callers look for these before
+    admitting a new case. Whichever side of zero the site is posted from.
+    """
+    zero = _coord(0.0)
+    lats, lons = ([c, "-" + c] if c == zero else [c] for c in (_coord(lat), _coord(lon)))
+    keys = [f"{a},{b}" for a in lats for b in lons]
+    return [f"{ID_SCHEME}-{_digest(k, recipe)[:16]}" for k in keys[1:]]  # keys[0] is site_key
+
+
 # Salt for site SELECTION, separate from ID_SCHEME. Bump it only to deliberately
 # re-draw the sample -- that produces a different dataset, not a bigger one.
+# (A site within 0.5 m south or west of zero changed rank when "-0.00000" became
+# "0.00000"; nothing in this repo draws samples, so no bump.)
 SAMPLER_SCHEME = "sampler-v1"
 
 

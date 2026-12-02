@@ -98,3 +98,37 @@ def test_a_database_failure_is_not_reported_as_a_name_clash(tmp_path, monkeypatc
     monkeypatch.setattr(db, "create_user", down)
     assert c.post("/v1/workers/tokens", json={"name": "foam-2"}).status_code == 500
     assert c.post("/v1/users", json={"username": "bob", "password": PW}).status_code == 500
+
+
+def test_a_site_a_hair_either_side_of_zero_is_one_case_and_an_old_id_is_kept(tmp_path):
+    """"-0.00000" and "0.00000" are one place, so one case. A case stored while
+    they were two ids keeps its id: posting the site again must find it."""
+    from casebroker import db, ids
+    r = "cyl-1008/of12-v4"
+    assert ids.site_key(-0.0, -0.000001) == ids.site_key(0.0, 0.000001) == "0.00000,0.00000"
+    assert ids.site_key(-0.00001, -1.5) == "-0.00001,-1.50000", "a real negative keeps its sign"
+    assert ids.legacy_case_ids(51.5, 0.1, r) == [] and len(ids.legacy_case_ids(0.0, -0.0, r)) == 3
+
+    def site(lon, lat=51.5):
+        return [{"lat": lat, "lon": lon, "recipe": r, "city_cluster": "gb-london", "spec": {}}]
+
+    path = str(tmp_path / "z.sqlite")
+    c = TestClient(create_app(db_path=path, tokens=["w"], readonly_tokens=[]))
+    assert c.post("/v1/cases", headers=W, json=site(-0.000001)).json()["added"] == 1
+    assert c.post("/v1/cases", headers=W, json=site(0.000001)).json()["added"] == 0
+
+    old, = ids.legacy_case_ids(52.5, 0.000001, r)
+    assert old != ids.case_id(52.5, -0.000001, r)
+    conn = db.connect(path)
+    row = {"case_id": old, "spec": {"lat": 52.5, "lon": -0.000001, "recipe": r},
+           "recipe": r, "city_cluster": "gb-london", "split": "train"}
+    db.add_cases(conn, [row])
+    for lon in (-0.000001, 0.000001, 0.0):  # found from either side of zero
+        assert c.post("/v1/cases", headers=W, json=site(lon, 52.5)).json()["added"] == 0
+
+    # A re-spec lands on the case the target recipe already holds under its old id.
+    v5 = "cyl-1008/of12-v5"
+    old5, = ids.legacy_case_ids(52.5, 0.0, v5)
+    db.add_cases(conn, [{**row, "case_id": old5, "recipe": v5}])
+    moved = db.respec_cases(conn, v5, case_ids=[old])["examples"][0]
+    assert moved["new_case_id"] == old5 and moved["new_exists"]

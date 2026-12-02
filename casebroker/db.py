@@ -7033,6 +7033,10 @@ def respec_cases(conn, recipe: str, *, case_ids: list[str] | None = None,
         elif lat is None or lon is None:
             why = "its spec has no coordinates to derive the new case from"
         new_id = None if why else _ids.case_id(float(lat), float(lon), recipe)
+        for legacy in ([] if why else _ids.legacy_case_ids(float(lat), float(lon), recipe)):
+            if conn.execute("SELECT 1 FROM cases WHERE case_id=?", (legacy,)).fetchone():
+                new_id = legacy
+                break
         if new_id and row["state"] == "quarantined":
             trail = [dict(e) for e in conn.execute(
                 "SELECT ts, event, detail FROM events WHERE case_id=? AND event='respec'"

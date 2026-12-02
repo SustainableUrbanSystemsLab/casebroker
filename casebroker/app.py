@@ -1956,7 +1956,9 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
                                  else None})
                 continue
             rows.append({
-                "case_id": ids.case_id(c.lat, c.lon, c.recipe),
+                "case_id": next((i for i in ids.legacy_case_ids(c.lat, c.lon, c.recipe)
+                                 if db.get_case(conn, i)), None)
+                or ids.case_id(c.lat, c.lon, c.recipe),
                 "spec": {**c.spec, "lat": c.lat, "lon": c.lon, "recipe": c.recipe},
                 "recipe": c.recipe,
                 "city_cluster": c.city_cluster,
