@@ -211,3 +211,21 @@ def test_an_outage_is_recorded_on_a_push_subscription_without_counting(conn):
         assert db.note_push_delivery(conn, "e", error="503", drop_after=2, count=False) == "failed"
     row = conn.execute("SELECT failures, last_error FROM push_subscriptions").fetchone()
     assert (row["failures"], row["last_error"]) == (0, "503")
+
+
+def test_a_header_value_too_small_for_a_float4_is_stored_as_zero():
+    # Postgres answers "out of range for type real" for 1e-300 as it does for 1e300.
+    h = db.decode_umag(_umag_header(x0=1e-300, deg=-1e-300))
+    assert h["x0"] == 0.0 and h["deg"] == 0.0
+    with pytest.raises(ValueError, match="spacing_m"):
+        db.decode_umag(_umag_header(spacing_m=1e-300))
+
+
+def test_blocking_the_target_is_refused_in_the_same_step_that_reads_it(conn):
+    db.register_release(conn, "b1", "linux-x64", "f", "a" * 64, None)
+    db.set_target(conn, "b1")
+    with pytest.raises(ValueError, match="fleet's target"):
+        db.set_blocked_builds(conn, ["b0", "b1"])
+    assert db.get_settings(conn).get("blocked_builds") is None
+    db.set_blocked_builds(conn, ["b0", "b0"])
+    assert json.loads(db.get_settings(conn)["blocked_builds"]) == ["b0"]

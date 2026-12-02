@@ -2332,17 +2332,15 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
 
     @app.put("/v1/releases/policy")
     def set_release_policy(body: PolicyIn, user=AdminAuth) -> dict[str, Any]:
-        # Before anything is written: blocking the target answers 426 to every lease.
-        target = db.get_settings(conn).get("target_build")
-        if target and target in (body.blocked_builds or ()):
-            raise HTTPException(
-                409, f"{target} is the fleet's target; blocking it would refuse every node's "
-                     "lease. Move the target first, or use rollback with block")
+        # First, so a refusal leaves nothing of the request written: blocking the
+        # target answers 426 to every lease (db.set_blocked_builds checks and writes as one).
+        if body.blocked_builds is not None:
+            try:
+                db.set_blocked_builds(conn, body.blocked_builds, by=user["username"])
+            except ValueError as e:
+                raise HTTPException(409, str(e))
         if body.require_build is not None:
             db.set_setting(conn, "require_build", "1" if body.require_build else "0", by=user["username"])
-        if body.blocked_builds is not None:
-            db.set_setting(conn, "blocked_builds", json.dumps(sorted(set(body.blocked_builds))),
-                           by=user["username"])
         if "undeclared_recipes" in body.model_fields_set:
             wanted = body.undeclared_recipes
             if wanted is not None:

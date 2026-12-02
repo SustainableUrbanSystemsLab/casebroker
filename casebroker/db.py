@@ -2675,7 +2675,37 @@ def release_in_use(conn, build: str, now: int | None = None) -> str | None:
 
 
 @_locked    # reentrant; test_connection_safety wants every conn function locked or listed
+def _policy_lock(conn) -> None:
+    # The target and blocked_builds are checked against each other, and Postgres
+    # would let two sessions each read the other's old value: one change at a
+    # time, until the caller's COMMIT. SQLite has one writer already.
+    if isinstance(conn, PgConnection):
+        conn.execute("SELECT pg_advisory_xact_lock(7203117)")
+
+
+@_locked
+def set_blocked_builds(conn, builds: Iterable[str], by: str | None = None,
+                       now: int | None = None) -> None:
+    """Replace the builds refused at the lease. ValueError, with nothing written,
+    when one of them is the fleet's target: every node's lease would be refused."""
+    builds = sorted(set(builds))
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        _policy_lock(conn)
+        target = _setting(conn, "target_build")
+        if target and target in builds:
+            raise ValueError("%s is the fleet's target; blocking it would refuse every node's "
+                             "lease. Move the target first, or use rollback with block" % target)
+        _set_setting(conn, "blocked_builds", json.dumps(builds), by, now)
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+
+
+@_locked    # reentrant; test_connection_safety wants every conn function locked or listed
 def _refuse_blocked(conn, build: str | None) -> None:
+    _policy_lock(conn)
     # A blocked target is refused to every node at the lease: the fleet would stop.
     if build and build in json.loads(_setting(conn, "blocked_builds") or "[]"):
         raise ValueError("%s is blocked; unblock it before it can be the fleet's target" % build)
@@ -3560,6 +3590,9 @@ def umag_container(blob: bytes) -> bytes:
 
 
 _FIELD_VALUE_MAX = 1e9
+# ...and so does a finite 1e-300, at the other end ("out of range for type real").
+# Nothing a field header measures is this small, so it is stored as the zero it is.
+_FIELD_VALUE_MIN = 1e-30
 
 
 def decode_umag(blob: bytes) -> dict[str, Any]:
@@ -3605,6 +3638,10 @@ def decode_umag(blob: bytes) -> dict[str, Any]:
     for k in ("x0", "y0", "height_m", "spacing_m"):
         if abs(header[k]) > _FIELD_VALUE_MAX:
             raise ValueError(f"{k} is not a distance this broker stores")
+        if abs(header[k]) < _FIELD_VALUE_MIN:
+            header[k] = 0.0
+    if header["spacing_m"] == 0.0:
+        raise ValueError("spacing_m is not a distance this broker stores")
     body = len(raw) - 12 - hlen
     if body != 4 * nx * ny:
         raise ValueError(f"body is {body} bytes; a {nx} x {ny} float32 field is {4 * nx * ny}")
@@ -3619,6 +3656,8 @@ def decode_umag(blob: bytes) -> dict[str, Any]:
                 raise ValueError(f"header {k!r} is not a number") from None
             if not math.isfinite(header[k]) or abs(header[k]) > _FIELD_VALUE_MAX:
                 header[k] = None
+            elif abs(header[k]) < _FIELD_VALUE_MIN:
+                header[k] = 0.0
     header["nbytes"] = len(raw)
     return header
 
@@ -3923,11 +3962,12 @@ def _reprobe_refusal(row, old_header: dict[str, Any], old: bytes, header: dict[s
         if int(row[k]) != int(header[k]):
             return f"differs: {k} is {int(header[k])} here and {int(row[k])} in the stored field"
     for k in ("x0", "y0", "spacing_m"):
-        # A millimetre: the stored value is a float4 on Postgres, ~3e-5 off at 500 m.
+        # A millimetre (and below, a thousandth of a degree): the stored value is
+        # a float4 on Postgres, ~3e-5 off at 500 m or at 360 degrees.
         if not math.isclose(float(row[k]), float(header[k]), rel_tol=0.0, abs_tol=1e-3):
             return f"differs: {k} is {float(header[k]):g} here and {float(row[k]):g} in the stored field"
     if row["deg"] is not None and header.get("deg") is not None \
-            and not math.isclose(float(row["deg"]), float(header["deg"]), rel_tol=0.0, abs_tol=1e-6):
+            and not math.isclose(float(row["deg"]), float(header["deg"]), rel_tol=0.0, abs_tol=1e-3):
         return f"differs: the bearing is {float(header['deg']):g} here and {float(row['deg']):g} in the stored field"
     flipped = int((np.isnan(umag.values(old)[1]) != missing).sum())
     if flipped:
