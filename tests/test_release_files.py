@@ -446,6 +446,31 @@ def test_release_upload_succeeds_when_part_store_is_at_max_bytes(tmp_path, monke
     assert app.state.parts.has(_sha(content))
 
 
+def test_release_upload_is_not_held_to_the_case_part_reserve(tmp_path, monkeypatch):
+    """2026-12-01, the live broker: 479.5 GB free under a 500 GiB reserve refused a 180 MB
+    node build ("the part store is full"), so no new build reached a node. The reserve is
+    sized for case parts; a build's files keep a small floor of their own."""
+    from collections import namedtuple
+    from casebroker import partstore
+    monkeypatch.setenv("CASEBROKER_PARTS_RESERVE_GB", "500")
+    app = create_app(db_path=str(tmp_path / "res.sqlite"), tokens=[], readonly_tokens=[],
+                     parts_dir=str(tmp_path / "parts"))
+    disk = namedtuple("usage", "total used free")
+    monkeypatch.setattr(partstore.shutil, "disk_usage", lambda p: disk(10**13, 0, 479_511_121_920))
+    admin = TestClient(app)
+    assert admin.post("/v1/auth/setup", json={"username": "ada", "password": PW}).status_code == 200
+    content = _register(admin, B1)
+    assert _upload(admin, B1, content)["state"] == "stored"
+    # The control: a case part of the same size, on the same disk, is still refused.
+    with pytest.raises(partstore.PartStoreError) as refused:
+        app.state.parts.admit(_sha(b"case part"), len(content))
+    assert refused.value.status == 507
+    # And the floor holds: a build that would leave under 10 GiB free is refused too.
+    monkeypatch.setattr(partstore.shutil, "disk_usage", lambda p: disk(10**13, 0, 10 * 1024**3))
+    with pytest.raises(partstore.PartStoreError):
+        app.state.parts.admit(_sha(b"next build"), 1000, enforce_max=False)
+
+
 def test_targeting_or_promoting_an_unstored_build_is_refused_unless_forced(app, admin):
     """When the broker has a part store and live workers on a platform, pointing them at
     a registered build whose file was never uploaded (or was swept) refuses with 409."""

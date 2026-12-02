@@ -8,6 +8,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.52] - 2026-12-01
+
+### Fixed
+
+- **A node build uploads whatever the case parts' reserve.** The live broker had 479.5 GB free
+  under a 500 GiB `CASEBROKER_PARTS_RESERVE_GB` (the compose file says 100 since 0.49.4x, but
+  Watchtower recreates the container with its old environment), so `release register --upload`
+  was refused "the part store is full" for a 180 MB file: 1.25.0.827+c1073fd8 was registered
+  with no file, and no node could move to it. A build's files now keep 10 GiB free
+  (`partstore.RELEASE_RESERVE_BYTES`), or the store's reserve if that is smaller; case parts
+  keep the full reserve.
+
 ## [0.49.51] - 2026-12-01
 
 ### Fixed

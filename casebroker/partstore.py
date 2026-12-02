@@ -72,6 +72,10 @@ class Usage:
     max_bytes: int | None = None
 
 
+#: Free space a node build's upload never eats into, whatever the case parts' reserve.
+RELEASE_RESERVE_BYTES = 10 * 1024**3
+
+
 class PartStore:
     """The directory, and the rules for writing into it.
 
@@ -183,8 +187,9 @@ class PartStore:
         ``enforce_max=False`` is for node release binaries (~535 MB per build,
         self-pruned to ``CASEBROKER_RELEASE_KEEP_BUILDS``): a part store that
         reached ``CASEBROKER_PARTS_MAX_GB`` with case archives must not lock CI
-        out of publishing a node update, while ``reserve_bytes`` still protects
-        the host volume."""
+        out of publishing a node update. They keep ``RELEASE_RESERVE_BYTES`` free
+        instead of the case parts' reserve: 479.5 GB free under a 500 GiB reserve
+        refused a 180 MB build (2026-12-01), and no new build reached a node."""
         sha = self.check_sha(sha256)
         if size is None or size <= 0:
             raise PartStoreError(422, "bytes must be the part's size, more than 0")
@@ -198,9 +203,10 @@ class PartStore:
             have = 0
         still = size - have
         free = shutil.disk_usage(self.root).free
-        if free - still < self.reserve_bytes:
+        reserve = self.reserve_bytes if enforce_max else min(self.reserve_bytes, RELEASE_RESERVE_BYTES)
+        if free - still < reserve:
             raise PartStoreError(507, "the part store is full", free_bytes=free,
-                                 reserve_bytes=self.reserve_bytes, needed_bytes=still)
+                                 reserve_bytes=reserve, needed_bytes=still)
         if enforce_max and self.max_bytes is not None:
             u = self._usage_cached()
             if u.bytes + u.incoming_bytes + still > self.max_bytes:
