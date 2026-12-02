@@ -8,6 +8,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.53] - 2026-12-01
+
+### Changed
+
+- README: wording only. The version moves so the image for this commit is built and deployed.
+
 ## [0.49.52] - 2026-12-01
 
 ### Fixed
