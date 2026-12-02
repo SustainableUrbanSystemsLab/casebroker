@@ -1,4 +1,4 @@
-# casebroker — one queue for the v2 campaign: CFD wind and Radiance surface temperatures
+# casebroker
 
 [![broker](https://img.shields.io/website?url=https%3A%2F%2Fcasebroker.eddy3d.com%2Fhealthz&label=broker&up_message=live&down_message=down&style=flat-square)](https://casebroker.eddy3d.com/healthz)
 [![tests](https://img.shields.io/github/actions/workflow/status/SustainableUrbanSystemsLab/casebroker/test.yml?branch=main&label=tests&style=flat-square)](https://github.com/SustainableUrbanSystemsLab/casebroker/actions/workflows/test.yml)
