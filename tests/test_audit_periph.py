@@ -100,3 +100,41 @@ def test_an_export_that_stops_half_way_leaves_no_card(tmp_path, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         export.run(test_export.opts(out), http, say=lambda _m: None)
     assert not (out / export.CARD).exists()
+
+
+def test_a_manifest_that_is_not_json_is_corrupt_not_complete(tmp_path):
+    import io
+    import tarfile
+    with tarfile.open(tmp_path / f"{CASE}.tar.gz", "w:gz") as tf:
+        data = b'{"parts": [{"archive"'
+        info = tarfile.TarInfo(f"{CASE}/manifest.json")
+        info.size = len(data)
+        tf.addfile(info, io.BytesIO(data))
+    assert archives.status(tmp_path, CASE).state == "corrupt"
+
+
+def test_a_verified_part_leaves_the_incoming_count_and_a_vanished_file_is_not_an_error(tmp_path, monkeypatch):
+    import hashlib
+    from casebroker import partstore
+    store = partstore.PartStore(tmp_path, reserve_bytes=0, max_bytes=50)
+    a, b = b"a" * 30, b"b" * 20
+    sha_a, sha_b = hashlib.sha256(a).hexdigest(), hashlib.sha256(b).hexdigest()
+    store.admit(sha_a, 30)
+    store.append(sha_a, 30, 0, [a])
+    store._usage = None                                 # the 60 s walk comes round mid-upload
+    store._failed[sha_a] = "an earlier try"
+    assert store._usage_cached().incoming_bytes == 30
+    assert store.complete(sha_a, 30) == "stored"
+    assert store._usage_cached().incoming_bytes == 0 and sha_a not in store._failed
+    assert store.admit(sha_b, 20) == 0, "30 stored + 20 to come is the limit, not past it"
+
+    (store.incoming / "gone").symlink_to(tmp_path / "nowhere")   # stat() raises, as a file moved away does
+    assert store.usage().bytes == 30
+
+
+def test_a_field_record_with_no_grid_is_one_problem_not_a_traceback():
+    np = pytest.importorskip("numpy")
+    from casebroker import export
+    rec = {"direction": "case_000", "x0": None, "y0": 0.0, "spacing_m": 2.0}
+    with pytest.raises(export._Failed):
+        export._write_array(None, CASE, rec, np.zeros((2, 3)), "0" * 64)

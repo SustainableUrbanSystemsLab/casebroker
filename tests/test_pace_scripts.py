@@ -236,6 +236,32 @@ def test_an_unpaired_account_is_one_sentence_not_a_chain_of_failed_jobs(cluster)
     assert _submissions(cluster) == []
 
 
+def test_an_apptainer_job_script_does_not_need_the_podman_shim(cluster):
+    (cluster["bin"] / "podman-pace.sh").unlink()
+    r = _run(cluster, ROOT / "slurm" / "submit_workers.sh", "parallel", "1",
+             "--script", ROOT / "slurm" / "puma_e3d_node.sbatch")
+    assert r.returncode == 0, r.stderr
+    assert len(_submissions(cluster)) == 1
+    r = _run(cluster, ROOT / "slurm" / "submit_workers.sh", "parallel", "1")
+    assert r.returncode == 1 and "podman-pace.sh" in r.stderr, "ice still needs it"
+
+
+def test_a_squeue_that_fails_says_so(cluster):
+    stub = cluster["tmp"] / "stubs" / "squeue"
+    stub.write_text("#!/bin/bash\nexit 1\n")
+    r = _run(cluster, ROOT / "slurm" / "submit_workers.sh", "chain", "1")
+    assert r.returncode == 1 and "squeue failed" in r.stderr
+    assert _submissions(cluster) == []
+
+
+@pytest.mark.parametrize("template", ["standalone_solve_template.sbatch", "standalone_solve_template_ice.sbatch"])
+def test_a_standalone_solve_stops_when_the_copy_to_scratch_fails(cluster, template):
+    # The persisted case is not on this machine, so the copy fails: nothing after it may run.
+    r = _run(cluster, ROOT / "slurm" / template)
+    assert r.returncode == 1 and "copy to scratch failed" in r.stderr
+    assert "image" not in r.stdout and "copying result state back" not in r.stdout
+
+
 def test_from_this_machine_to_the_e3d_command_line(cluster):
     """pace_workers.sh -> scp + ssh -> submit_workers.sh -> sbatch -> the job -> E3D."""
     r = _run(cluster, ROOT / "scripts" / "pace_workers.sh", "ice", "chain", "2", "--chunk-hours", "6.5")

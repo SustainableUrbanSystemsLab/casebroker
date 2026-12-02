@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.57] - 2026-12-02
+
 ## [0.49.56] - 2026-12-02
 
 ## [0.49.55] - 2026-12-02

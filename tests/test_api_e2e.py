@@ -344,7 +344,7 @@ def test_healthz_discloses_whether_a_readonly_tier_exists(scoped_broker, tmp_pat
 
 
 def test_dashboard_serves_a_shareable_readonly_deep_link(broker):
-    """"send this to a friend" means a URL of the form ?token=...&ro=1 that
+    """"send this to a friend" means a URL of the form ?ro=1#token=... that
     pre-fills the token field, connects with no typing, and shows a banner --
     pinned as markup/script behaviour here since there is no browser in this
     test process to actually load the page and click through it. The actual

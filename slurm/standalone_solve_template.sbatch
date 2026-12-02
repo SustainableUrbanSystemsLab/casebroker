@@ -58,7 +58,9 @@ df -h "$TMPDIR" | tail -1
 # the final case state (once) go back to $PERSIST.
 SCRATCH="$TMPDIR/$TAG"
 mkdir -p "$SCRATCH"
-cp -r "$PERSIST/mesh" "$PERSIST/case_270" "$SCRATCH/"
+# Checked, and before the EXIT trap exists: a copy cut short (full $TMPDIR) would otherwise be
+# rsynced back over the only good checkpoint by finalize.
+cp -r "$PERSIST/mesh" "$PERSIST/case_270" "$SCRATCH/" || { echo "copy to scratch failed" >&2; exit 1; }
 
 # Rootless podman on PACE: no systemd user session (no XDG_RUNTIME_DIR by
 # default) and no /etc/subuid range for this user, so the image's default

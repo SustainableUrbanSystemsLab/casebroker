@@ -417,6 +417,14 @@ def test_a_reprobe_replaces_an_old_field_and_the_event_keeps_both_hashes(conn):
     assert old["sha256"] in event["detail"] and info["sha256"] in event["detail"]
 
 
+def test_a_lattice_read_back_from_a_float4_column_is_still_the_same_lattice(conn):
+    _solved(conn, x0=-503.1)
+    # What Postgres hands back for a REAL column: -503.1 as a 32-bit float, ~2e-5 off.
+    conn.execute("UPDATE case_fields SET x0=?", (struct.unpack("<f", struct.pack("<f", -503.1))[0],))
+    outcome, _ = db.reprobe_field(conn, CASE, "case_000", umag(REPROBED, x0=-503.1, **CPWM), by="ada")
+    assert outcome == "ok", outcome
+
+
 def test_the_same_bytes_again_are_unchanged_and_a_second_reprobe_is_refused(conn):
     _solved(conn)
     new = umag(REPROBED, **CPWM)

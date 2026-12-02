@@ -44,7 +44,9 @@ df -h "$TMPDIR" | tail -1
 
 SCRATCH="$TMPDIR/$TAG"
 mkdir -p "$SCRATCH"
-cp -r "$PERSIST/mesh" "$PERSIST/case_270" "$SCRATCH/"
+# Checked, and before the EXIT trap exists: a copy cut short (full $TMPDIR) would otherwise be
+# rsynced back over the only good checkpoint by finalize.
+cp -r "$PERSIST/mesh" "$PERSIST/case_270" "$SCRATCH/" || { echo "copy to scratch failed" >&2; exit 1; }
 
 export XDG_RUNTIME_DIR="$SCRATCH/xdg"; mkdir -p "$XDG_RUNTIME_DIR"; chmod 700 "$XDG_RUNTIME_DIR"
 PSTORE="$SCRATCH/pstore"; mkdir -p "$PSTORE"

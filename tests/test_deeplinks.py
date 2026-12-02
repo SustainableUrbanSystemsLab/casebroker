@@ -113,3 +113,58 @@ def test_the_sharing_controls_are_for_admins_and_operators_and_revoke_for_admins
     assert '$("sharing").style.display = canWrite ? "" : "none"' in load
     assert 'function canShare() { return !!(authState && authState.user && ["admin", "operator"].includes(authState.role)); }' in SRC
     assert "live && isAdminNow() ? '<button type=\"button\" data-share-revoke=" in SRC
+
+
+def test_the_read_only_link_carries_its_token_in_the_fragment():
+    """?token= went into every proxy and access log on first load. The link is
+    minted with #token= and read from there; an old ?token= link still opens,
+    and neither replaces a token this browser had saved for itself."""
+    mint = _body('$("copyRoLink").addEventListener("click"', "\n  });\n")
+    assert 'searchParams.set("token"' not in mint
+    assert 'url.hash = "token=" + encodeURIComponent(r.token)' in mint
+    take = _body("function takeLinkToken()")
+    assert 'routeParams(location.hash).get("token") || urlParams.get("token")' in take
+    assert "if (!localStorage.getItem(LS_TOK)) localStorage.setItem(LS_TOK, urlToken)" in take
+    assert "history.replaceState" in take
+    assert "takeLinkToken()" in _body("async function onRouteChange()")
+
+
+def test_the_pairing_poll_stops_when_the_broker_refuses_it():
+    body = _body("async function loadPairings()")
+    refused = body[body.index("} catch (e) {"):body.index("if (pairHint)")]
+    assert "clearInterval(pairTimer)" in refused
+
+
+def test_a_page_past_the_end_falls_back_to_the_last_page_there_is():
+    """Runs the shipped loadCases: 3,990 cases left while the pager stood at
+    4,000 used to draw an empty table under "4001-3990 of 3,990"."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed on this machine; the JS half cannot be executed here")
+    script = """
+      const asked = [], drawn = [];
+      let casesShownGen = 0, casesWantGen = 0, gen = 0;
+      const casesBusy = () => {}, renderPager = () => {}, casesSkeletonDone = () => {};
+      const renderCasesTable = (rows) => drawn.push(rows.length);
+      const $ = () => ({ style: {} });
+      function startCases() {
+        asked.push(caseList.offset);
+        const n = Math.max(0, Math.min(caseList.limit, TOTAL - caseList.offset));
+        return { gen: ++gen, single: false, promise: Promise.resolve({ total: TOTAL, cases: Array(n).fill({}) }) };
+      }
+      let TOTAL, caseList;
+      %s
+      }
+      (async () => {
+        const assert = require('assert');
+        TOTAL = 3990; caseList = { limit: 25, offset: 4000 };
+        await loadCases();
+        assert.deepStrictEqual([asked, drawn, caseList.offset], [[4000, 3975], [15], 3975]);
+        asked.length = drawn.length = 0;
+        TOTAL = 0; caseList = { limit: 25, offset: 50 };
+        await loadCases();
+        assert.deepStrictEqual([asked, drawn, caseList.offset], [[50, 0], [0], 0], 'an empty list asks once more, not for ever');
+      })().catch((e) => { console.error(e); process.exit(1); });
+    """ % _body("async function loadCases(started)", "\n  }\n\n")
+    result = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr

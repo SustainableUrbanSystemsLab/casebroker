@@ -107,3 +107,107 @@ def test_solve_reports_cannot_grow_a_series_past_the_field_cap(conn):
     series = json.loads(conn.execute("SELECT series FROM case_residuals").fetchone()["series"])
     assert len(series["fields"]) == db.RESIDUAL_MAX_FIELDS
     assert all(len(col) == 3 for col in series["fields"].values())
+
+
+# -- the small ones ---------------------------------------------------------------
+
+def test_a_target_change_that_fails_half_way_changes_nothing(conn, monkeypatch):
+    db.set_target(conn, A, now=T0)
+    db.set_target(conn, B, now=T0 + 1)
+    real = db._set_setting
+
+    def fails_on_target(c, key, *a, **kw):
+        if key == "target_build":
+            raise RuntimeError("the session dropped")
+        real(c, key, *a, **kw)
+
+    monkeypatch.setattr(db, "_set_setting", fails_on_target)
+    with pytest.raises(RuntimeError):
+        db.set_target(conn, "1.14.0.827+cccccccc", now=T0 + 2)
+    assert not conn.in_transaction
+    assert (db._setting(conn, "target_build"), db._setting(conn, "previous_target")) == (B, A)
+
+
+def test_a_pairing_resolved_meanwhile_is_not_overwritten(conn, monkeypatch):
+    db.create_pairing(conn, "CODE-1", "node-1", "h" * 64, now=T0)
+
+    def denied_meanwhile(c, *a, **kw):      # the other operator's deny, landing first
+        c.execute("UPDATE pairings SET status='denied' WHERE user_code='CODE-1'")
+
+    monkeypatch.setattr(db, "create_worker_token", denied_meanwhile)
+    assert db.resolve_pairing(conn, "CODE-1", True, "ada", now=T0 + 1) != "approved"
+    assert not conn.in_transaction
+
+
+def test_heal_opens_no_transaction_for_a_case_it_cannot_complete(conn):
+    db.add_cases(conn, [_case("c1")])
+    lease = db.lease(conn, "w")[0]
+    mesh, archive = "a1" * 32, "b2" * 32
+    assert db.report_part(conn, lease.lease_id, "c1", "mesh", "c1.mesh.tar.gz", mesh, 100, mesh) == "ok"
+    conn.execute("UPDATE cases SET state='done', result_sha256=? WHERE case_id='c1'", (archive.upper(),))
+    blob = "INSERT INTO case_blobs (case_id, part, sha256, bytes, stored_at) VALUES ('c1',?,?,5,0)"
+    conn.execute(blob, (db.BLOB_ARCHIVE, archive))
+    seen: list[str] = []
+    conn.set_trace_callback(seen.append)
+    assert db.heal_blob_receipts(conn, ["c1"], now=T0) == []       # the mesh is not held
+    conn.set_trace_callback(None)
+    assert not [s for s in seen if s.startswith("BEGIN")]
+    conn.execute(blob, ("mesh", mesh))
+    assert db.heal_blob_receipts(conn, ["c1"], now=T0) == ["c1"]
+    assert db.heal_blob_receipts(conn, ["c1"], now=T0) == []
+
+
+def test_parts_wanted_counts_a_field_as_held_across_the_height_band(conn):
+    db.add_cases(conn, [_case("c1")])
+    for height in (1.74, 1.76):
+        conn.execute("INSERT INTO case_fields (case_id, direction, height_m, nx, ny, x0, y0, spacing_m,"
+                     " sha256, bytes, blob, reported_at) VALUES ('c1','case_000',?,1,1,0,0,1,'s',4,x'00',0)",
+                     (height,))
+    assert db.parts_wanted(conn, ["c1"])["c1"]["fields"] == ["case_000"]
+
+
+def test_status_reads_every_workers_progress_in_one_query(conn):
+    import time
+    now = int(time.time())          # status() lists workers by the wall clock
+    db.add_cases(conn, [_case("c1"), _case("c2", lat=2.0)])
+    for w in ("w1", "w2"):
+        lease = db.lease(conn, w, now=now - 5000)[0]
+        db.heartbeat(conn, lease.lease_id, 3600, "solve 0/8 dirs · iter 0/2000", now=now - 4000)
+        db.heartbeat(conn, lease.lease_id, 3600, "solve 2/8 dirs · iter 0/2000", now=now - 2000)
+    seen: list[str] = []
+    conn.set_trace_callback(seen.append)
+    workers = db.status(conn, now=now)["workers"]
+    conn.set_trace_callback(None)
+    assert [w["current_eta"]["fraction"] for w in workers] == [0.25, 0.25]
+    assert len([s for s in seen if s.startswith("SELECT case_id, ts, detail FROM events")]) == 1
+    assert not [s for s in seen if s.startswith("SELECT ts, detail FROM events")]
+
+
+def test_a_spent_case_ahead_in_the_queue_does_not_hide_the_work_behind_it(conn):
+    db.add_cases(conn, [_case("spent", priority=1, max_attempts=1), _case("c2", lat=2.0, priority=2)])
+    assert db.lease(conn, "w0", lease_seconds=1, now=T0)[0].case_id == "spent"
+    got = db.lease(conn, "w1", now=T0 + 10)      # its lease expired and its one attempt is used
+    assert [g.case_id for g in got] == ["c2"]
+    assert db.get_case(conn, "spent")["state"] == "quarantined"
+
+
+def _umag_header(**extra) -> bytes:
+    header = json.dumps({"format": "umag/1", "case_id": "c", "direction": "case_000", "nx": 1, "ny": 1,
+                         "x0": 0, "y0": 0, "spacing_m": 1, "height_m": 1.75, **extra}).encode()
+    return b"UMAG" + struct.pack("<II", 1, len(header)) + header + b"\0" * 4
+
+
+def test_a_field_header_value_no_float4_holds_is_invalid_or_dropped():
+    with pytest.raises(ValueError):
+        db.decode_umag(_umag_header(x0=1e300))
+    got = db.decode_umag(_umag_header(u_ref=1e300, coverage=0.5))
+    assert (got["u_ref"], got["coverage"]) == (None, 0.5)
+
+
+def test_an_outage_is_recorded_on_a_push_subscription_without_counting(conn):
+    conn.execute("INSERT INTO push_subscriptions (endpoint, p256dh, auth, subscriber_kind, subscriber,"
+                 " events, created_at) VALUES ('e','k','a','user','ada','[]',0)")
+    for _ in range(3):
+        assert db.note_push_delivery(conn, "e", error="503", drop_after=2, count=False) == "failed"
+    row = conn.execute("SELECT failures, last_error FROM push_subscriptions").fetchone()
+    assert (row["failures"], row["last_error"]) == (0, "503")

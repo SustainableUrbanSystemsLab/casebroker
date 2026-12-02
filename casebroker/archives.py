@@ -81,7 +81,8 @@ def case_ids(done: Path) -> list[str]:
 
 def read_manifest(archive: Path, case_id: str) -> dict | None:
     """``<case>/manifest.json`` out of a case archive, or None when it has none.
-    tarfile.ReadError when the archive itself cannot be read: that is not "no manifest"."""
+    tarfile.ReadError when the archive itself cannot be read, or its manifest cannot
+    be parsed: neither is "no manifest"."""
     try:
         with tarfile.open(archive, "r:gz") as tf:
             for name in (f"{case_id}/manifest.json", "manifest.json"):
@@ -91,10 +92,9 @@ def read_manifest(archive: Path, case_id: str) -> dict | None:
                     continue
                 f = tf.extractfile(member)
                 return json.load(f) if f else None
-    except json.JSONDecodeError:
-        return None
-    except (OSError, EOFError, tarfile.TarError) as e:
-        # EOFError is a gzip cut short: a copy that stopped half way.
+    except (OSError, EOFError, tarfile.TarError, ValueError) as e:
+        # EOFError is a gzip cut short: a copy that stopped half way. ValueError is
+        # a manifest that is not JSON (or not UTF-8): the parts it named are unknown.
         raise tarfile.ReadError(f"{archive.name}: {e}") from e
     return None
 

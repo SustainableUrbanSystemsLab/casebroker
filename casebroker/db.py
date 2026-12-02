@@ -2066,7 +2066,9 @@ def lease(conn, worker_id: str, count: int = 1,
     handoff_params = [now - HANDOFF_COOLDOWN_SECONDS, worker_id, host]
     hw_sql, hw_params, order_sql = _hardware_sql(conn, can_continue_from_broker, cpus, mem_gb)
 
-    def claim(rows, resumed: bool) -> None:
+    def claim(rows, resumed: bool) -> int:
+        """Lease each row to this worker; returns how many it quarantined instead."""
+        spent = 0
         for row in rows:
             own = resumed and row["state"] == "leased" and row["lease_worker"] == worker_id
             attempt = row["attempts"] if own else row["attempts"] + 1
@@ -2096,6 +2098,7 @@ def lease(conn, worker_id: str, count: int = 1,
                 # next and found it spent; that one is recorded in the detail.
                 _event(conn, row["case_id"], row["lease_worker"] or None, "quarantined",
                        "attempts exhausted (%d); found by %s" % (row["max_attempts"], worker_id), now)
+                spent += 1
                 continue
 
             lease_id = uuid.uuid4().hex
@@ -2128,6 +2131,7 @@ def lease(conn, worker_id: str, count: int = 1,
             out.append(Lease(case_id=row["case_id"], lease_id=lease_id,
                              expires_at=expires, spec=json.loads(row["spec"]),
                              attempt=attempt, parts=tuple(_parts_of(conn, row["case_id"]))))
+        return spent
 
     conn.execute("BEGIN IMMEDIATE")
     try:
@@ -2172,8 +2176,7 @@ def lease(conn, worker_id: str, count: int = 1,
             params.extend(cooldown_params)
             params.extend(handoff_params)
             params.extend(hw_params)
-            params.append(remaining)
-            rows = conn.execute(
+            fresh_sql = (
                 "SELECT case_id, spec, attempts, max_attempts, state, lease_worker FROM cases"
                 # A lease is reclaimable when it has EXPIRED (the worker stopped
                 # speaking) or when it is simply too OLD (the worker is still
@@ -2190,10 +2193,14 @@ def lease(conn, worker_id: str, count: int = 1,
                 # design, not by accident: under SKIP LOCKED a locked row is simply
                 # skipped, and case_id is a hash so the tiebreak is effectively random
                 # -- deterministic ordering with no hot spot.
-                " ORDER BY priority ASC, " + order_sql + "case_id ASC LIMIT ?" + lock_clause,
-                params,
-            ).fetchall()
-            claim(rows, resumed=False)
+                " ORDER BY priority ASC, " + order_sql + "case_id ASC LIMIT ?" + lock_clause)
+            # A row whose attempts are spent is quarantined by claim() and still used
+            # up a place under LIMIT: ask again for the places it took, or a worker
+            # is told "nothing" (and backs off) with pending work behind it.
+            for _ in range(4):
+                rows = conn.execute(fresh_sql, [*params, count - len(out)]).fetchall()
+                if not claim(rows, resumed=False) or len(out) >= count:
+                    break
 
         # host/cluster are refreshed on every lease call (not just insert): the
         # same worker_id can in principle move machines across a restart, and a
@@ -2717,7 +2724,15 @@ def _set_target(conn, build: str | None, by: str | None, now: int) -> None:
 
 @_locked
 def set_target(conn, build: str | None, by: str | None = None, now: int | None = None) -> None:
-    _set_target(conn, build, by, now or _now())
+    # One transaction: a failure (or a Postgres retry) half-way must not leave
+    # previous_target moved and target_build not.
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        _set_target(conn, build, by, now or _now())
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
 
 
 @_locked
@@ -2733,17 +2748,23 @@ def promote_canary(conn, worker_id: str, by: str | None = None, now: int | None 
     cleared: the two calls an operator made by hand, as one that cannot be
     left half done."""
     now = now or _now()
-    w = conn.execute("SELECT target_build FROM workers WHERE worker_id = ?", (worker_id,)).fetchone()
-    if w is None:
-        raise KeyError(worker_id)
-    if not w["target_build"]:
-        raise ValueError("%s is not a canary: it follows the fleet" % worker_id)
-    build = w["target_build"]
-    _refuse_blocked(conn, build)    # before the override is cleared, not after
-    conn.execute("UPDATE workers SET target_build = NULL, target_set_at = NULL WHERE worker_id = ?",
-                 (worker_id,))
-    _set_target(conn, build, by, now)
-    _event(conn, None, by, "promote", "%s, proven on %s, is the fleet's target" % (build, worker_id), now)
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        w = conn.execute("SELECT target_build FROM workers WHERE worker_id = ?", (worker_id,)).fetchone()
+        if w is None:
+            raise KeyError(worker_id)
+        if not w["target_build"]:
+            raise ValueError("%s is not a canary: it follows the fleet" % worker_id)
+        build = w["target_build"]
+        _refuse_blocked(conn, build)    # before the override is cleared, not after
+        conn.execute("UPDATE workers SET target_build = NULL, target_set_at = NULL WHERE worker_id = ?",
+                     (worker_id,))
+        _set_target(conn, build, by, now)
+        _event(conn, None, by, "promote", "%s, proven on %s, is the fleet's target" % (build, worker_id), now)
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
     return build
 
 
@@ -2753,18 +2774,24 @@ def roll_back(conn, by: str | None = None, block: bool = False, now: int | None 
     `block`, the current one is refused to every node as well: the kill switch,
     for a build that has to stop NOW rather than at each node's next ask."""
     now = now or _now()
-    current, previous = _setting(conn, "target_build"), _setting(conn, "previous_target")
-    if not previous:
-        raise ValueError("nothing to roll back to: no earlier target is remembered")
-    # Target first: it refuses a blocked `previous` (a second kill switch in a
-    # row), and must do so before `current` is blocked too.
-    _set_target(conn, previous, by, now)
-    if block and current:
-        blocked = set(json.loads(_setting(conn, "blocked_builds") or "[]"))
-        blocked.add(current)
-        _set_setting(conn, "blocked_builds", json.dumps(sorted(blocked)), by, now)
-    _event(conn, None, by, "rollback",
-           "%s -> %s%s" % (current or "(none)", previous, ", blocked" if block else ""), now)
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        current, previous = _setting(conn, "target_build"), _setting(conn, "previous_target")
+        if not previous:
+            raise ValueError("nothing to roll back to: no earlier target is remembered")
+        # Target first: it refuses a blocked `previous` (a second kill switch in a
+        # row), and must do so before `current` is blocked too.
+        _set_target(conn, previous, by, now)
+        if block and current:
+            blocked = set(json.loads(_setting(conn, "blocked_builds") or "[]"))
+            blocked.add(current)
+            _set_setting(conn, "blocked_builds", json.dumps(sorted(blocked)), by, now)
+        _event(conn, None, by, "rollback",
+               "%s -> %s%s" % (current or "(none)", previous, ", blocked" if block else ""), now)
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
     return previous
 
 
@@ -3532,6 +3559,9 @@ def umag_container(blob: bytes) -> bytes:
     return raw
 
 
+_FIELD_VALUE_MAX = 1e9
+
+
 def decode_umag(blob: bytes) -> dict[str, Any]:
     """The header of a umag/1 blob, checked against its body; ValueError otherwise.
 
@@ -3571,6 +3601,10 @@ def decode_umag(blob: bytes) -> dict[str, Any]:
     for k in ("x0", "y0", "height_m"):
         if not math.isfinite(header[k]):
             raise ValueError(f"{k} must be a finite number")
+    # The columns are float4 on Postgres: a finite 1e300 overflows there (a 500).
+    for k in ("x0", "y0", "height_m", "spacing_m"):
+        if abs(header[k]) > _FIELD_VALUE_MAX:
+            raise ValueError(f"{k} is not a distance this broker stores")
     body = len(raw) - 12 - hlen
     if body != 4 * nx * ny:
         raise ValueError(f"body is {body} bytes; a {nx} x {ny} float32 field is {4 * nx * ny}")
@@ -3583,7 +3617,7 @@ def decode_umag(blob: bytes) -> dict[str, Any]:
                 header[k] = float(v)
             except (TypeError, ValueError):
                 raise ValueError(f"header {k!r} is not a number") from None
-            if not math.isfinite(header[k]):
+            if not math.isfinite(header[k]) or abs(header[k]) > _FIELD_VALUE_MAX:
                 header[k] = None
     header["nbytes"] = len(raw)
     return header
@@ -3889,7 +3923,8 @@ def _reprobe_refusal(row, old_header: dict[str, Any], old: bytes, header: dict[s
         if int(row[k]) != int(header[k]):
             return f"differs: {k} is {int(header[k])} here and {int(row[k])} in the stored field"
     for k in ("x0", "y0", "spacing_m"):
-        if not math.isclose(float(row[k]), float(header[k]), rel_tol=0.0, abs_tol=1e-6):
+        # A millimetre: the stored value is a float4 on Postgres, ~3e-5 off at 500 m.
+        if not math.isclose(float(row[k]), float(header[k]), rel_tol=0.0, abs_tol=1e-3):
             return f"differs: {k} is {float(header[k]):g} here and {float(row[k]):g} in the stored field"
     if row["deg"] is not None and header.get("deg") is not None \
             and not math.isclose(float(row["deg"]), float(header["deg"]), rel_tol=0.0, abs_tol=1e-6):
@@ -4392,9 +4427,10 @@ def parts_wanted(conn, case_ids: list[str]) -> dict[str, dict[str, Any]]:
             out[r["case_id"]]["wanted"].append({"part": r["part"], "sha256": sha, "archive": r["archive"],
                                                 "bytes": int(r["bytes"]) if r["bytes"] is not None else None})
     fields: dict[str, list[str]] = {}
-    for r in conn.execute("SELECT case_id, direction FROM case_fields WHERE case_id IN (%s)"
-                          " AND ABS(height_m - ?) < 1e-6 ORDER BY case_id, direction" % marks,
-                          [*ids, FIELD_HEIGHT_M]).fetchall():
+    # The band custody uses: a field at 1.7500001 (float4) is held, not to be sent again.
+    for r in conn.execute("SELECT DISTINCT case_id, direction FROM case_fields WHERE case_id IN (%s)"
+                          " AND height_m BETWEEN ? AND ? ORDER BY case_id, direction" % marks,
+                          [*ids, *_FIELD_HEIGHT_BAND]).fetchall():
         fields.setdefault(r["case_id"], []).append(r["direction"])
     for case_id, row in out.items():
         # The directions whose field the broker holds: what a node can backfill is the rest
@@ -4418,12 +4454,20 @@ def heal_blob_receipts(conn, case_ids: list[str], now: int | None = None) -> lis
     if not ids:
         return []
     marks = ",".join("?" for _ in ids)
-    have = {r["case_id"] for r in conn.execute(
-        "SELECT case_id FROM case_artifacts WHERE kind='archive' AND location='broker'"
-        " AND case_id IN (%s)" % marks, ids).fetchall()}
+    # _blob_receipt's own conditions, in one query: this runs on every POST
+    # /v1/parts/wanted, and a locking transaction per case that cannot be completed
+    # (a part reported and not held) was most of them.
     todo = [r["case_id"] for r in conn.execute(
-        "SELECT case_id FROM case_blobs WHERE part=? AND case_id IN (%s)" % marks,
-        [BLOB_ARCHIVE, *ids]).fetchall() if r["case_id"] not in have]
+        "SELECT a.case_id FROM case_blobs a JOIN cases c ON c.case_id = a.case_id"
+        " WHERE a.part=? AND a.case_id IN (%s) AND c.state='done'"
+        " AND LOWER(COALESCE(c.result_sha256, '')) = a.sha256"
+        " AND NOT EXISTS (SELECT 1 FROM case_artifacts f WHERE f.case_id = a.case_id"
+        "                 AND f.kind='archive' AND f.location='broker')"
+        " AND NOT EXISTS (SELECT 1 FROM case_parts p WHERE p.case_id = a.case_id"
+        "                 AND NOT EXISTS (SELECT 1 FROM case_blobs b WHERE b.case_id = p.case_id"
+        "                                 AND b.part = p.part AND b.sha256 = LOWER(p.sha256)))"
+        " ORDER BY a.case_id" % marks,
+        [BLOB_ARCHIVE, *ids]).fetchall()]
     now = now or _now()
     healed = []
     for case_id in todo:
@@ -5450,7 +5494,11 @@ def _solve_eta(conn, case_id: str, since: int | None) -> dict[str, Any] | None:
     points = [(r["ts"], f) for r in rows if (f := _solve_fraction(r["detail"])) is not None]
     if len(points) < 2:
         return None
-    (t0, f0), (t1, f1) = points[0], points[-1]
+    return _eta_between(points[0], points[-1])
+
+
+def _eta_between(first: tuple[int, float], latest: tuple[int, float]) -> dict[str, Any] | None:
+    (t0, f0), (t1, f1) = first, latest
     if t1 - t0 < 600 or f1 <= f0:
         return None
     rate = (f1 - f0) / (t1 - t0)
@@ -5540,9 +5588,27 @@ def status(conn, now: int | None = None, recipe: str | None = None) -> dict[str,
             " FROM workers w WHERE w.last_seen > ? OR w.release_asked_at > ?"
             " ORDER BY w.last_seen DESC LIMIT 500",
             (_now() - 86400, _now() - 86400))]
+    # _solve_eta for every held case at once: a query per busy worker on every
+    # dashboard poll was most of this call. Same rule, same 5000-line cap per case.
+    since = {w["current_case"]: w["current_leased_at"] or 0 for w in workers if w.get("current_case")}
+    ends: dict[str, list[Any]] = {}          # case -> [lines read, first point, latest point]
+    held = list(since)
+    for i in range(0, len(held), 200):
+        chunk = held[i:i + 200]
+        for r in conn.execute(
+                "SELECT case_id, ts, detail FROM events WHERE case_id IN (%s) AND event='progress'"
+                " AND ts >= ? ORDER BY id" % ",".join("?" * len(chunk)),
+                [*chunk, min(since[c] for c in chunk)]):
+            e = ends.setdefault(r["case_id"], [0, None, None])
+            if r["ts"] < since[r["case_id"]] or e[0] >= 5000:
+                continue
+            e[0] += 1
+            f = _solve_fraction(r["detail"])
+            if f is not None:
+                e[1], e[2] = e[1] or (r["ts"], f), (r["ts"], f)
     for w in workers:
-        w["current_eta"] = _solve_eta(conn, w["current_case"], w["current_leased_at"]) \
-            if w.get("current_case") else None
+        e = ends.get(w.get("current_case"))
+        w["current_eta"] = _eta_between(e[1], e[2]) if e and e[1] else None
         try:
             w["features"] = json.loads(w["features"]) if w.get("features") else None
         except (TypeError, ValueError):
@@ -7105,8 +7171,17 @@ def resolve_pairing(conn, user_code: str, approve: bool, by: str,
                 conn.execute("ROLLBACK")
                 return "conflict"
         status = "approved" if approve else "denied"
-        conn.execute("UPDATE pairings SET status=?, resolved_by=?, resolved_at=? WHERE user_code=?",
-                     (status, by, now, user_code))
+        # AND status='pending': on Postgres an approve and a deny can both have read
+        # 'pending' above; the second to write must not overwrite the first.
+        n = conn.execute("UPDATE pairings SET status=?, resolved_by=?, resolved_at=?"
+                         " WHERE user_code=? AND status='pending'",
+                         (status, by, now, user_code)).rowcount
+        if not n:
+            # Read before the ROLLBACK (which also undoes the token of an approve),
+            # so a failing read cannot reach the handler's ROLLBACK with none open.
+            row = conn.execute("SELECT status FROM pairings WHERE user_code = ?", (user_code,)).fetchone()
+            conn.execute("ROLLBACK")
+            return row["status"] if row is not None else "missing"
         conn.execute("COMMIT")
     except Exception:
         conn.execute("ROLLBACK")
@@ -7312,10 +7387,12 @@ def delete_push_subscription(conn, endpoint: str) -> bool:
 
 @_locked
 def note_push_delivery(conn, endpoint: str, error: str | None = None, gone: bool = False,
-                       drop_after: int = 10, now: int | None = None) -> str:
+                       drop_after: int = 10, now: int | None = None, count: bool = True) -> str:
     """Record one send: ``sent``, ``failed`` or ``dropped``. ``gone`` is the push
     service saying the browser unsubscribed (404/410), which drops the row at once;
-    any other failure counts, and ``drop_after`` of them in a row drop it."""
+    any other failure counts, and ``drop_after`` of them in a row drop it. With
+    ``count=False`` a failure is only written to ``last_error``: it is not the
+    browser's (an outage, the broker's own key refused) and never drops the row."""
     now = now or _now()
     if gone:
         conn.execute("DELETE FROM push_subscriptions WHERE endpoint = ?", (endpoint,))
@@ -7324,6 +7401,10 @@ def note_push_delivery(conn, endpoint: str, error: str | None = None, gone: bool
         conn.execute("UPDATE push_subscriptions SET last_sent_at = ?, failures = 0, last_error = NULL"
                      " WHERE endpoint = ?", (now, endpoint))
         return "sent"
+    if not count:
+        conn.execute("UPDATE push_subscriptions SET last_error = ? WHERE endpoint = ?",
+                     (error[:300], endpoint))
+        return "failed"
     conn.execute("UPDATE push_subscriptions SET failures = failures + 1, last_error = ?"
                  " WHERE endpoint = ?", (error[:300], endpoint))
     row = conn.execute("SELECT failures FROM push_subscriptions WHERE endpoint = ?", (endpoint,)).fetchone()

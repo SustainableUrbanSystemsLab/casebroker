@@ -37,6 +37,7 @@ import hashlib
 import os
 import re
 import shutil
+import stat
 import threading
 import time
 from dataclasses import dataclass, replace
@@ -99,6 +100,7 @@ class PartStore:
         # One upload of a given content at a time. The broker is one process, so a
         # lock per hash is enough; it guards the incoming file's length, which IS
         # the upload's offset.
+        # shortcut: one lock (and failure note) per uploaded hash is kept until the process restarts, ~300 bytes each; prune under a global lock if a broker ever runs for months between deploys
         self._locks: dict[str, threading.Lock] = {}
         self._locks_guard = threading.Lock()
         self._verifying: set[str] = set()
@@ -151,12 +153,20 @@ class PartStore:
         return "partial" if self.offset(sha) else "absent"
 
     def usage(self) -> Usage:
-        n = size = 0
-        for p in self.objects.glob("*/*"):
-            if p.is_file():
-                n += 1
-                size += p.stat().st_size
-        incoming = sum(p.stat().st_size for p in self.incoming.iterdir() if p.is_file())
+        def sizes(paths):
+            for p in paths:
+                # One stat, not is_file() then stat(): an upload completes (or is
+                # dropped) between the two, and admit() answered 500 for it.
+                try:
+                    st = p.stat()
+                except FileNotFoundError:
+                    continue
+                if stat.S_ISREG(st.st_mode):
+                    yield st.st_size
+
+        stored = list(sizes(self.objects.glob("*/*")))
+        n, size = len(stored), sum(stored)
+        incoming = sum(sizes(self.incoming.iterdir()))
         return Usage(n, size, incoming, shutil.disk_usage(self.root).free, self.reserve_bytes, self.max_bytes)
 
     def _usage_cached(self) -> Usage:
@@ -171,10 +181,11 @@ class PartStore:
             self._usage, self._usage_at = self.usage(), now
         return self._usage
 
-    def _account(self, objects: int, bytes: int) -> None:
+    def _account(self, objects: int, bytes: int, incoming: int = 0) -> None:
         if self._usage is not None:
             self._usage = replace(self._usage, objects=self._usage.objects + objects,
-                                  bytes=self._usage.bytes + bytes)
+                                  bytes=self._usage.bytes + bytes,
+                                  incoming_bytes=max(0, self._usage.incoming_bytes + incoming))
 
     # -- writing -----------------------------------------------------------------
 
@@ -274,7 +285,10 @@ class PartStore:
         with open(path, "rb+") as f:
             os.fsync(f.fileno())
         os.replace(path, target)
-        self._account(objects=1, bytes=size)
+        # It left incoming/ too: counted in both, admit() said "at its size limit"
+        # with room left until the next walk.
+        self._account(objects=1, bytes=size, incoming=-size)
+        self._failed.pop(sha, None)
         try:
             dirfd = os.open(target.parent, os.O_RDONLY)
             try:

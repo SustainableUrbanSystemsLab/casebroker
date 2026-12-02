@@ -35,6 +35,7 @@ import os
 import re
 import secrets
 import signal
+import sqlite3
 import struct
 import threading
 import time
@@ -667,6 +668,11 @@ def _encoded(request: Request, plain: bytes, gz: bytes, headers: dict) -> tuple[
     if _accepts_gzip(request):
         return gz, {**headers, "Content-Encoding": "gzip"}
     return plain, headers
+
+
+def _is_unique_violation(exc: Exception) -> bool:
+    """A UNIQUE refusal on either engine; psycopg is not imported here, so by SQLSTATE."""
+    return isinstance(exc, sqlite3.IntegrityError) or getattr(exc, "sqlstate", None) == "23505"
 
 
 def create_app(db_path: str | None = None, tokens: list[str] | None = None,
@@ -1805,7 +1811,9 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         try:
             db.create_worker_token(conn, body.name, auth.hash_token(raw),
                                    created_by=user["username"])
-        except Exception:
+        except Exception as exc:
+            if not _is_unique_violation(exc):
+                raise           # an outage is not a name clash
             # UNIQUE(name), and only for a LIVE credential: re-issuing over one
             # would silently strand whichever token the box is actually using.
             # A revoked one is reclaimed instead (see db.create_worker_token),
@@ -1851,7 +1859,9 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         try:
             created = db.create_user(conn, body.username,
                                      _hash_password(body.password), role=body.role)
-        except Exception:
+        except Exception as exc:
+            if not _is_unique_violation(exc):
+                raise           # an outage is not a name clash
             # UNIQUE(username). Deliberately not "does this user exist?" as a
             # separate probe -- this endpoint is admin-only, so there is no
             # enumeration concern, but one code path is one thing to get wrong.
@@ -1969,7 +1979,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
 
 
     @app.post("/v1/cases/land-audit", dependencies=[WriteAuth])
-    def land_audit(dry_run: bool = True, limit: int = 50) -> dict[str, Any]:
+    def land_audit(dry_run: bool = True, limit: int = Query(50, ge=1, le=5000)) -> dict[str, Any]:
         """Find cases already in the campaign that are not on land, and park them.
 
         The gate on `POST /v1/cases` protects only what was added after it
@@ -1992,7 +2002,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
     @app.post("/v1/cases/park", dependencies=[WriteAuth])
     def park_cases(case_id: list[str] = Query(..., min_length=1, max_length=5000),
                    reason: str = Query(..., min_length=1, max_length=300),
-                   dry_run: bool = True, limit: int = 50) -> dict[str, Any]:
+                   dry_run: bool = True, limit: int = Query(50, ge=1, le=5000)) -> dict[str, Any]:
         """Quarantine named PENDING cases with `reason` as their error; `reopen`
         with `error_contains=<reason>` undoes it. A leased case is skipped (that
         is `cancel`), as are done and quarantined ones. `dry_run` defaults to
@@ -2001,7 +2011,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
 
     @app.post("/v1/cases/reopen", dependencies=[WriteAuth])
     def reopen_cases(error_contains: str | None = None, dry_run: bool = True,
-                     limit: int = 50,
+                     limit: int = Query(50, ge=1, le=5000),
                      case_id: list[str] | None = Query(None),
                      include_pending: bool = False) -> dict[str, Any]:
         """Put quarantined cases back in the pool, attempts refunded.
@@ -2045,7 +2055,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
     def respec_cases(request: Request, recipe: str = Query(..., min_length=1, max_length=128),
                      error_contains: str | None = Query(None, max_length=300),
                      reason: str | None = Query(None, max_length=300),
-                     dry_run: bool = True, limit: int = 50,
+                     dry_run: bool = True, limit: int = Query(50, ge=1, le=5000),
                      case_id: list[str] | None = Query(None)) -> dict[str, Any]:
         """Move cases to another recipe, so the nodes that cannot build the old
         one stop spending attempts on them.
@@ -2322,6 +2332,12 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
 
     @app.put("/v1/releases/policy")
     def set_release_policy(body: PolicyIn, user=AdminAuth) -> dict[str, Any]:
+        # Before anything is written: blocking the target answers 426 to every lease.
+        target = db.get_settings(conn).get("target_build")
+        if target and target in (body.blocked_builds or ()):
+            raise HTTPException(
+                409, f"{target} is the fleet's target; blocking it would refuse every node's "
+                     "lease. Move the target first, or use rollback with block")
         if body.require_build is not None:
             db.set_setting(conn, "require_build", "1" if body.require_build else "0", by=user["username"])
         if body.blocked_builds is not None:
@@ -2375,7 +2391,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
 
     @app.get("/v1/workers/{worker_id}/cases", dependencies=[ReadAuth])
     def worker_cases(worker_id: str, outcome: str | None = Query(None, max_length=32),
-                     limit: int = 50, offset: int = 0) -> dict[str, Any]:
+                     limit: int = Query(50, ge=1), offset: int = Query(0, ge=0)) -> dict[str, Any]:
         """Every case this worker took, newest first, with how its last go ended
         and the errors it keeps hitting: the page to open when a machine misbehaves.
         ``outcome`` is one of ``db.WORKER_OUTCOMES``."""
@@ -2386,7 +2402,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
 
     @app.get("/v1/clusters/{cluster}/cases", dependencies=[ReadAuth])
     def cluster_cases(cluster: str, outcome: str | None = Query(None, max_length=32),
-                      limit: int = 50, offset: int = 0) -> dict[str, Any]:
+                      limit: int = Query(50, ge=1), offset: int = Query(0, ge=0)) -> dict[str, Any]:
         """Every case any of a cluster's jobs took: the worker page for a whole
         SLURM pool, whose jobs each lease under an id of their own and leave the
         Workers table a day after they end. ``cluster`` is the name its nodes
@@ -2625,6 +2641,12 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         declared = request.headers.get("content-length", "")
         if declared.isdigit() and int(declared) > partstore.MAX_CHUNK:
             raise HTTPException(413, f"a chunk is at most {partstore.MAX_CHUNK} bytes")
+
+    def _field_fits(request: Request) -> None:
+        """413 from the Content-Length alone, as _chunk_fits; the read is checked again after."""
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > db.FIELD_MAX_BYTES:
+            raise HTTPException(413, f"the field is {declared} bytes; the limit is {db.FIELD_MAX_BYTES}")
 
     def _kind(part: str) -> str:
         return "mesh" if part == "mesh" else ("archive" if part == db.BLOB_ARCHIVE else "direction")
@@ -2999,6 +3021,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         -- the node stops sending fields for this case. 413 for a body past the
         limit, 422 for a blob that is not a field. A second upload for the same
         direction and height replaces the first."""
+        _field_fits(request)
         blob = await request.body()
         if len(blob) > db.FIELD_MAX_BYTES:
             raise HTTPException(413, f"the field is {len(blob)} bytes; the limit is {db.FIELD_MAX_BYTES}")
@@ -3031,6 +3054,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         a case it completed or a direction it reported (POST /v1/parts): the machines whose
         disk holds the archive. 409 when the case has this field (a solve's own is never
         replaced) or is not done, 403 for another machine's case, 404 for no such case."""
+        _field_fits(request)
         blob = await request.body()
         if len(blob) > db.FIELD_MAX_BYTES:
             raise HTTPException(413, f"the field is {len(blob)} bytes; the limit is {db.FIELD_MAX_BYTES}")
@@ -3075,6 +3099,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
           lattice or NaN pattern differs.
         * 413: the body is past the limit.
         * 422: the body is not a re-probed field."""
+        _field_fits(request)
         blob = await request.body()
         if len(blob) > db.FIELD_MAX_BYTES:
             raise HTTPException(413, f"the field is {len(blob)} bytes; the limit is {db.FIELD_MAX_BYTES}")
@@ -3851,7 +3876,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
 
 
     @app.get("/v1/errors", dependencies=[ReadAuth])
-    def list_errors(limit: int = 2000) -> dict[str, Any]:
+    def list_errors(limit: int = Query(2000, ge=1)) -> dict[str, Any]:
         """Every case carrying an error, in full, with each failed attempt and the
         machine it failed on -- what the dashboard's "Copy all errors" pastes into
         a bug report. Read scope: an error message is a solver log tail, and

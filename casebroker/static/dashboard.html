@@ -4254,7 +4254,8 @@
   // -- which a browser keeps to itself: it is not sent to the server, not written
   // to the proxy's log and not passed on in a Referer. (That is also why a share
   // link's secret rides there: see redeemShareLink.) The query string keeps the
-  // two meanings it already had, ?pair= and ?token=&ro=1; this adds none.
+  // two meanings it already had, ?pair= and ?ro=1 (its token rides here too:
+  // #token=, see takeLinkToken; ?token= is the old form); this adds none.
   //
   // A fragment is read DEFENSIVELY. It comes from somebody's clipboard, and what
   // it names is looked up by the server or put in a form field, so each part is
@@ -4504,6 +4505,7 @@
       opened = await redeemShareLink();
       await loadAuthState();
     }
+    if (takeLinkToken()) opened = true;
     if (!routeReady) return;
     const r = parseRoute(location.hash, routeAllowed());
     if (opened) {
@@ -4578,7 +4580,7 @@
   });
   $("token").value = localStorage.getItem(LS_TOK) || "";
 
-  // A shareable deep link: ?token=...&ro=1 pre-fills the token field and
+  // A shareable deep link: ?ro=1#token=... pre-fills the token field and
   // connects with no typing -- "send this to a friend" for a viewer who
   // should never see the actual credential sitting in their address bar
   // longer than the one moment it takes to read it off the URL here.
@@ -4588,14 +4590,23 @@
   // restriction that lived only in this page would not stop anyone from
   // calling the API directly with the same token.
   const urlParams = new URLSearchParams(location.search);
-  const urlToken = urlParams.get("token");
-  if (urlToken) {
+  /// The token rides in the FRAGMENT, which no proxy or access log sees; ?token=
+  /// is what older links carry. True when the address had one.
+  function takeLinkToken() {
+    const urlToken = routeParams(location.hash).get("token") || urlParams.get("token");
+    if (!urlToken) return false;
     $("token").value = urlToken;
-    localStorage.setItem(LS_TOK, urlToken);
+    // Somebody's link does not replace the token this browser saved for itself:
+    // next to one, the link's serves this page view only.
+    if (!localStorage.getItem(LS_TOK)) localStorage.setItem(LS_TOK, urlToken);
     const clean = new URL(location.href);
     clean.searchParams.delete("token");
+    urlParams.delete("token");      // taken once: a later change of fragment must not find it again
+    clean.hash = location.hash.replace(/(^#[/?]?|&)token=[^&]*&?/, "$1");
     history.replaceState({}, "", clean.toString());
+    return true;
   }
+  takeLinkToken();
   if (urlParams.get("ro") === "1") {
     $("roBanner").style.display = "flex";
   }
@@ -7959,6 +7970,10 @@
       if (res.e) throw res.e;
       const page = res.v;
       caseList.total = page.total;
+      // The list shrank under this page (a poll, a stale link): show the last
+      // page there is. Only ever downwards, so it cannot ask for ever.
+      const last = Math.max(0, Math.floor((page.total - 1) / caseList.limit) * caseList.limit);
+      if (!page.cases.length && last < caseList.offset) { caseList.offset = last; return loadCases(); }
       renderCasesTable(page.cases);
       renderPager();
     } catch (e) {
@@ -9416,6 +9431,8 @@
       rows = (await api("/v1/pair/pending")).pending || [];
     } catch (e) {
       box.innerHTML = "";
+      // Logged out or expired: without this the 5 s timer asks, and is refused, for ever.
+      if (pairTimer) { clearInterval(pairTimer); pairTimer = null; }
       return;
     }
     if (pairHint) {
@@ -10806,8 +10823,9 @@
     try {
       const r = await api("/v1/share-token");
       const url = new URL($("broker").value.trim() || location.origin);
-      url.searchParams.set("token", r.token);
       url.searchParams.set("ro", "1");
+      // In the fragment: a query string is written to every proxy and access log on the way.
+      url.hash = "token=" + encodeURIComponent(r.token);
       window.copyText(url.toString(), "Read-only link copied to clipboard");
     } catch (e) {
       showToast(e.status === 404

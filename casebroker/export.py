@@ -335,6 +335,11 @@ def _fetch_field(http, case_id: str, rec: dict[str, Any]):
 
 def _write_array(group, case_id: str, rec: dict[str, Any], values, sha: str) -> None:
     import numpy as np
+    try:
+        origin, spacing = [float(rec["x0"]), float(rec["y0"])], float(rec["spacing_m"])
+    except (KeyError, TypeError, ValueError):
+        # A null here was a TypeError nothing caught: the whole export ended on one record.
+        raise _Failed("the broker's record of this field has no grid (x0, y0, spacing_m)") from None
     ny, nx = values.shape
     attrs = {
         "case_id": case_id, "direction": rec["direction"], "units": "m/s",
@@ -343,7 +348,7 @@ def _write_array(group, case_id: str, rec: dict[str, Any], values, sha: str) -> 
         "coverage": _float(rec.get("coverage")), "lambda_f": _float(rec.get("lambda_f")),
         # The site frame: metres east (+x) and north (+y) of the case's lat/lon, by the
         # node's own constants (umag.to_local). Row j, column i is (x0 + i*s, y0 + j*s).
-        "origin": [float(rec["x0"]), float(rec["y0"])], "spacing_m": float(rec["spacing_m"]),
+        "origin": origin, "spacing_m": spacing,
         "shape": [int(ny), int(nx)],
     }
     # One chunk per field: a field is read whole (a 504 x 504 lattice is 1 MB), and a

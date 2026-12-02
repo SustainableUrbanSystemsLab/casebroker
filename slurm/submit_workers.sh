@@ -70,13 +70,14 @@ if [ "$dry" = 0 ]; then
     # What the job needs on this cluster, checked here so a missing piece is one sentence now and
     # not a chain of jobs that all end in seconds.
     [ -x "$HOME/windcomfort/bin/E3D" ] || { echo "no $HOME/windcomfort/bin/E3D (docs/pace-hpc.md section 8)" >&2; exit 1; }
-    [ -x "$HOME/windcomfort/bin/podman-pace.sh" ] || { echo "no $HOME/windcomfort/bin/podman-pace.sh (copy slurm/podman-pace.sh there)" >&2; exit 1; }
+    # Only a job script that runs it needs it (puma_e3d_node.sbatch is Apptainer; a comment does not count).
+    ! grep -q '^[^#]*podman-pace' "$script" || [ -x "$HOME/windcomfort/bin/podman-pace.sh" ] || { echo "no $HOME/windcomfort/bin/podman-pace.sh (copy slurm/podman-pace.sh there)" >&2; exit 1; }
     [ -s "${EDDY3D_NODE_DIR:-$HOME/.local/share/Eddy3D/node}/credential.json" ] \
         || { echo "this account is not paired: $HOME/windcomfort/bin/E3D setup-sim-node <broker-url> --name $pairing --no-browser" >&2; exit 1; }
     # The sbatch script writes its log to logs/ under the directory it is submitted from.
     cd "$HOME/windcomfort"
     mkdir -p logs
-    queued=$(squeue -h -u "$USER" -n "$name" 2>/dev/null | wc -l | tr -d ' ')
+    queued=$(squeue -h -u "$USER" -n "$name" | wc -l | tr -d ' ') || { echo "squeue failed" >&2; exit 1; }
     if [ "$queued" != 0 ]; then
         echo "note: $queued '$name' job(s) already queued or running; these are added to them"
     fi

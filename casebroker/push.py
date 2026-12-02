@@ -479,12 +479,12 @@ def _normal(result: Any) -> Delivery:
 
 def _note(conn, endpoint: str, d: Delivery, now) -> str:
     # Only a 4xx is the push service refusing THIS subscription. Not reached, a 5xx
-    # and a 429 are its own trouble: an outage must not count toward dropping a
-    # browser that is still there, so those are logged and not recorded.
-    if d.error and not (d.status is not None and 400 <= d.status < 500 and d.status != 429):
-        return "failed"
+    # and a 429 are its own trouble, and a 401/403 is the BROKER's VAPID key or
+    # subject refused: none may count toward dropping a browser that is still
+    # there, so those are recorded as last_error and not counted.
+    count = d.status is not None and 400 <= d.status < 500 and d.status not in (401, 403, 429)
     return db.note_push_delivery(conn, endpoint, error=d.error, gone=d.status in (404, 410),
-                                 drop_after=DROP_AFTER, now=now)
+                                 drop_after=DROP_AFTER, now=now, count=count)
 
 
 def _deliver_one(conn, send, sub, payload, ttl, urgency, now) -> str:

@@ -457,16 +457,28 @@ def test_a_410_drops_the_subscription_and_other_failures_count_up(app, admin, co
     flaky, _, _ = browser(2)
     subscribe(admin, gone, ["queue_empty"])
     subscribe(admin, flaky, ["queue_empty"])
-    out = Outbox(lambda s: 410 if s["endpoint"] == gone["endpoint"] else 403)
+    out = Outbox(lambda s: 410 if s["endpoint"] == gone["endpoint"] else 400)
     notice = [push.Notice("queue_empty", "Queue empty", "x", "/")]
     counts = push.deliver(conn, notice, int(time.time()), send=out)
     assert counts == {"sent": 0, "failed": 1, "dropped": 1}
     assert db.push_subscription(conn, gone["endpoint"]) is None
     row = db.push_subscription(conn, flaky["endpoint"])
-    assert row["failures"] == 1 and "403" in row["last_error"]
+    assert row["failures"] == 1 and "400" in row["last_error"]
     for _ in range(push.DROP_AFTER - 1):
         push.deliver(conn, notice, int(time.time()), send=out)
     assert db.push_subscription(conn, flaky["endpoint"]) is None, "ten refusals in a row"
+
+
+@pytest.mark.parametrize("status", [401, 403, 429, 503, None])
+def test_a_failure_that_is_not_the_browser_s_is_recorded_and_never_drops_it(app, admin, conn, status):
+    # 401/403: the broker's VAPID key or subject refused. 429/5xx/no answer: an outage.
+    sub, _, _ = browser()
+    subscribe(admin, sub, ["queue_empty"])
+    notice = [push.Notice("queue_empty", "Queue empty", "x", "/")]
+    for _ in range(push.DROP_AFTER + 1):
+        push.deliver(conn, notice, int(time.time()), send=Outbox(status))
+    row = db.push_subscription(conn, sub["endpoint"])
+    assert row["failures"] == 0 and row["last_error"]
 
 
 def test_a_success_resets_the_failure_count(app, admin, conn):
