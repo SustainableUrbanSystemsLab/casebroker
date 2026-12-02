@@ -6266,21 +6266,69 @@ def create_worker_token(conn, name: str, token_hash: str, created_by: str | None
     return {"name": name, "created_by": created_by, "created_at": now}
 
 
+#: How stale a token's last_seen_at may be before a request writes it again.
+TOKEN_SEEN_EVERY = 60
+# token_hash -> the `now` before which a stamp that found its row locked is not
+# tried again: 200 ms of a session per request is the same queue at 20 requests/s.
+_STAMP_NOT_BEFORE: dict[str, int] = {}
+
+
+def _stamp_token_seen(conn, token_hash: str, now: int) -> bool:
+    """Write last_seen_at without ever making the request wait for it. False if
+    the row was locked and the stamp was left for a later request.
+
+    Every authenticated request comes through here before it does anything else,
+    and all of a cluster credential's jobs through the SAME row. On 2026-12-02 the
+    stamp did not return -- the row could not be written, by whom was never seen --
+    and the four sessions waiting in it were the pool: 15 hours of 504 for every
+    node, the dashboard and /healthz, while the SELECT that decides the answer
+    passed each time. So on Postgres the stamp gives up on a lock after 200 ms and
+    does not wait for the disk (a lost stamp is a minute's staleness); the next
+    request that finds the row free writes it."""
+    sql = ("UPDATE worker_tokens SET last_seen_at = ? WHERE token_hash = ? "
+           "AND (last_seen_at IS NULL OR last_seen_at <= ?)")
+    params = (now, token_hash, now - TOKEN_SEEN_EVERY)
+    # SQLite has one writer under _LOCK already. Inside a caller's transaction the
+    # settings would be the caller's, and a COMMIT here would end its work early.
+    if not isinstance(conn, PgConnection) or conn._in_tx:
+        conn.execute(sql, params)
+        return True
+    conn.execute("BEGIN")
+    try:
+        conn.execute("SET LOCAL lock_timeout = '200ms'")
+        conn.execute("SET LOCAL synchronous_commit = off")
+        conn.execute(sql, params)
+        conn.execute("COMMIT")
+        return True
+    except Exception as exc:                                 # noqa: BLE001
+        try:
+            conn.execute("ROLLBACK")
+        except Exception:                                    # noqa: BLE001
+            pass                  # a dead connection: session() repairs it for the next caller
+        if getattr(exc, "sqlstate", None) != "55P03":        # lock_not_available
+            raise
+        return False
+
+
 @_locked
 def worker_token_owner(conn, token_hash: str, now: int | None = None):
     """The machine a token belongs to, or None if unknown or revoked.
 
-    Also stamps last_seen_at, which is how the dashboard can show a machine as
-    quiet without the worker having to report anything extra.
+    Also stamps last_seen_at (to the minute, see _stamp_token_seen), which is how
+    the dashboard can show a machine as quiet without the worker having to report
+    anything extra.
     """
     now = now or _now()
     row = conn.execute(
-        "SELECT name, revoked_at FROM worker_tokens WHERE token_hash = ?",
+        "SELECT name, revoked_at, last_seen_at FROM worker_tokens WHERE token_hash = ?",
         (token_hash,)).fetchone()
     if not row or row["revoked_at"] is not None:
         return None
-    conn.execute("UPDATE worker_tokens SET last_seen_at = ? WHERE token_hash = ?",
-                 (now, token_hash))
+    stale = row["last_seen_at"] is None or now - row["last_seen_at"] >= TOKEN_SEEN_EVERY
+    if stale and now >= _STAMP_NOT_BEFORE.get(token_hash, 0) and not _stamp_token_seen(conn, token_hash, now):
+        _STAMP_NOT_BEFORE[token_hash] = now + TOKEN_SEEN_EVERY
+        print(f"[db] the worker_tokens row of {row['name']} is locked by another transaction; "
+              f"its last_seen_at is not written for {TOKEN_SEEN_EVERY} s", file=sys.stderr)
     return {"name": row["name"]}
 
 

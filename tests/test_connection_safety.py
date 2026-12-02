@@ -63,6 +63,7 @@ _ALLOWED_UNLOCKED = {
     "_put_residuals",      # inside post_telemetry and _note_solve_report, in its transaction
     "_note_solve_report",  # inside post_telemetry, in its transaction
     "_trail_cases",        # inside worker_cases and cluster_cases, under their lock
+    "_stamp_token_seen",   # inside worker_token_owner, under its lock
     # Orchestrators that touch the connection only through locked helpers, so the
     # arithmetic between them runs unlocked: a lease never waits behind numpy.
     "put_field",           # validates and summarises the field, then _store_field

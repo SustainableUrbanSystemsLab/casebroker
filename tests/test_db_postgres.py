@@ -327,6 +327,48 @@ def test_worker_token_issue_authenticate_and_revoke_over_a_real_connection():
     assert len(rows) == 1 and rows[0]["revoked_at"] is None
 
 
+def test_a_machine_token_authenticates_while_its_row_cannot_be_written():
+    """2026-12-02, the live broker, 15 hours: every request thread stood in this
+    function. Four held the pool's sessions inside `UPDATE worker_tokens SET
+    last_seen_at`, eight waited for a session, and /healthz and the dashboard
+    waited behind them (two SIGUSR1 dumps three hours apart, the same picture).
+    The SELECT that decides the answer had passed each time; what did not return
+    was the bookkeeping after it. A stamp nobody needs within the minute must not
+    be what a heartbeat waits for."""
+    import psycopg
+
+    conn = db.connect(DSN, pool=2)              # a PgPool, as the broker runs
+    name = prefix("worker-locked")
+    token_hash = auth.hash_token(auth.new_token())
+    db.create_worker_token(conn, name, token_hash, created_by=prefix("admin"))
+
+    # Another transaction holds the row and does not end: whatever it was on the
+    # NAS, this is what the four stuck sessions were waiting for.
+    holder = psycopg.connect(DSN)
+    try:
+        holder.execute("UPDATE worker_tokens SET revoked_at = NULL WHERE token_hash = %s", (token_hash,))
+        got: list = []
+        t = threading.Thread(target=lambda: got.append(db.worker_token_owner(conn, token_hash, now=10_000)),
+                             daemon=True)
+        t.start()
+        t.join(5)
+        answered = not t.is_alive()
+    finally:
+        holder.rollback()                       # lets a waiting call end, so a red run does not hang
+        holder.close()
+    assert answered, "the token check waited for the row lock"
+    assert got == [{"name": name}]
+
+    # Skipped, not lost -- and not tried again by every request in between, each
+    # of which would hold a session for the 200 ms the lock is given.
+    seen = lambda: [r["last_seen_at"] for r in db.list_worker_tokens(conn) if r["name"] == name]  # noqa: E731
+    assert seen() == [None]
+    db.worker_token_owner(conn, token_hash, now=10_001)
+    assert seen() == [None]
+    db.worker_token_owner(conn, token_hash, now=10_000 + db.TOKEN_SEEN_EVERY)
+    assert seen() == [10_000 + db.TOKEN_SEEN_EVERY]
+
+
 def test_share_link_make_use_revoke_and_sweep_over_a_real_connection():
     """A share link on a REAL engine: the SERIAL key, the hash lookup, the
     live/expired/revoked states and the sweep -- everything the SQLite suite pins,

@@ -94,6 +94,21 @@ def test_using_a_token_records_when_it_was_last_seen(conn):
     assert db.list_worker_tokens(conn)[0]["last_seen_at"] == 1234
 
 
+def test_a_token_in_use_is_stamped_once_a_minute_not_on_every_request(conn):
+    """The stamp was one UPDATE of ONE row per authenticated request, so a cluster
+    credential's jobs queued on that row before they did anything else, and on
+    2026-12-02 that queue was the whole broker (tests/test_db_postgres.py). The
+    dashboard reads "last seen" to the minute."""
+    tok = auth.hash_token(auth.new_token())
+    db.create_worker_token(conn, "phoenix", tok)
+    seen = lambda: db.list_worker_tokens(conn)[0]["last_seen_at"]   # noqa: E731
+    db.worker_token_owner(conn, tok, now=1000)
+    db.worker_token_owner(conn, tok, now=1000 + db.TOKEN_SEEN_EVERY - 1)
+    assert seen() == 1000
+    db.worker_token_owner(conn, tok, now=1000 + db.TOKEN_SEEN_EVERY)
+    assert seen() == 1000 + db.TOKEN_SEEN_EVERY
+
+
 def test_revoking_one_machine_leaves_the_others_working(conn):
     """The whole point of per-machine credentials. Under the shared secret this
     was impossible: revoking one machine meant rotating every machine."""

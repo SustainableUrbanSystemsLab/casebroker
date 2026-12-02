@@ -8,6 +8,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.55] - 2026-12-02
+
+### Fixed
+
+- **A machine token's `last_seen_at` stamp can no longer stop the broker.** From 2026-12-01 to
+  12-02 the live broker answered nothing but unknown paths for 15 hours, across three restarts.
+  Two SIGUSR1 dumps three hours apart showed the same picture: every request thread stood in
+  `worker_token_owner`, four of them holding the pool's sessions inside
+  `UPDATE worker_tokens SET last_seen_at`, the rest waiting for a session, with `/healthz` and
+  the dashboard behind them. The stamp ran on every authenticated request, and all of one
+  credential's requests wrote the one row. It is now written at most once a minute per token,
+  gives up on a locked row after 200 ms, does not wait for the WAL flush, and after a locked row
+  is not tried again for a minute. Against Postgres 16 with the row locked by another
+  transaction: 0 of 16 heartbeats and no `/healthz` in 8 s before, all of them after. What held
+  the row on the server is not known.
+
 ## [0.49.54] - 2026-12-02
 
 ### Added
