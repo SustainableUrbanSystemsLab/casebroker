@@ -625,6 +625,33 @@ def test_the_release_catalog_and_target_roundtrip():
 
 
 @scratch_only
+def test_the_target_the_canary_and_the_kill_switch_over_a_real_connection():
+    """set_target, set_worker_target, promote_canary, roll_back and set_blocked_builds
+    each take _policy_lock (pg_advisory_xact_lock), a statement SQLite never runs."""
+    conn = fresh_conn()
+    a, b, c, w = prefix("pol-a"), prefix("pol-b"), prefix("pol-c"), prefix("w-pol")
+    try:
+        db.lease(conn, w, count=0)
+        db.set_target(conn, a, by="pgtest")
+        db.set_target(conn, b, by="pgtest")
+        assert db.set_worker_target(conn, w, c, by="pgtest")
+        assert db.promote_canary(conn, w, by="pgtest") == c
+        assert db.roll_back(fresh_conn(), by="pgtest", block=True) == b
+        assert db.get_settings(conn)["target_build"] == b
+        with pytest.raises(ValueError, match="blocked"):
+            db.set_worker_target(conn, w, c, by="pgtest")
+        with pytest.raises(ValueError, match="fleet's target"):
+            db.set_blocked_builds(conn, [b], by="pgtest")
+    finally:
+        tidy = fresh_conn()
+        db.set_blocked_builds(tidy, [], by="pgtest")
+        for key in ("target_build", "previous_target"):
+            db.set_setting(tidy, key, None, by="pgtest")
+        tidy.execute("DELETE FROM events WHERE worker_id = 'pgtest'")
+        tidy.execute("DELETE FROM workers WHERE worker_id = ?", (w,))
+
+
+@scratch_only
 def test_a_node_that_cannot_run_is_recorded_and_cleared_over_a_real_connection():
     """node_release's unfit: a row for a node that has never leased (INSERT ... ON CONFLICT DO
     NOTHING), the spell dated once, cleared by a lease; and status lists a worker that only

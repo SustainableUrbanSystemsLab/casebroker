@@ -18,7 +18,13 @@ env_file=${CASEBROKER_ADMIN_ENV:-$here/admin.env}
 [ -f "$env_file" ] || {
     echo "no $env_file -- copy admin.env.example to admin.env and fill it in" >&2; exit 2; }
 
-set -a; . "$env_file"; set +a
+# Read as text, never sourced: admin.env.example promises the whole line after `=` is the
+# value, and bash would expand `$`, cut at a space and run backticks in a password.
+while IFS= read -r line || [ -n "$line" ]; do
+    case $line in
+        CASEBROKER_URL=*|CASEBROKER_RELEASE_USER=*|CASEBROKER_RELEASE_PASSWORD=*) export "${line%$'\r'}" ;;
+    esac
+done < "$env_file"
 : "${CASEBROKER_URL:?set CASEBROKER_URL in $env_file}"
 : "${CASEBROKER_RELEASE_USER:?set CASEBROKER_RELEASE_USER in $env_file}"
 : "${CASEBROKER_RELEASE_PASSWORD:?set CASEBROKER_RELEASE_PASSWORD in $env_file}"

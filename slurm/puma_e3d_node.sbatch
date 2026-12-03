@@ -28,7 +28,7 @@
 #
 # Submit directly (sbatch puma_e3d_node.sbatch), or get the chain/parallel/lanes shapes
 # docs/fleet.md describes for PACE for free: submit_workers.sh already takes any sbatch script by
-# name, so `~/windcomfort/bin/submit_workers.sh --script puma_e3d_node.sbatch chain 20` works
+# name, so `~/windcomfort/bin/submit_workers.sh chain 20 --script puma_e3d_node.sbatch` works
 # unmodified once this file, submit_workers.sh and fleet_report.py are all in that directory.
 # scripts/pace_workers.sh itself stays PACE-only (it SSHes into Patrick's own PACE login with his
 # account) -- Puma needs Yang's own login, so she runs submit_workers.sh herself on Puma.

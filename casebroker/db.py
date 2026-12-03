@@ -1489,10 +1489,11 @@ _RECENTLY_FAILED_HERE_SQL = (
 # the case or the machine, the point is only that the node letting go does not
 # take it straight back on its next poll. Past the cooldown, a fleet with nobody
 # else free lets the same node continue -- from its own scratch, as a resume.
+# A case an operator pulled off a node ('cancelled', Requeue) is kept away the same way.
 HANDOFF_COOLDOWN_SECONDS = int(os.environ.get("CASEBROKER_HANDOFF_COOLDOWN", "900"))
 _RECENTLY_HANDED_OFF_HERE_SQL = (
     " AND NOT EXISTS (SELECT 1 FROM events h WHERE h.case_id = cases.case_id"
-    " AND h.event = 'handed-off' AND h.ts > ?"
+    " AND h.event IN ('handed-off', 'cancelled') AND h.ts > ?"
     " AND (h.worker_id = ? OR h.worker_id IN"
     "      (SELECT w.worker_id FROM workers w WHERE w.host = ?)))")
 
@@ -1686,7 +1687,7 @@ def lease(conn, worker_id: str, count: int = 1,
         draining = bool(known and known["drain"])
 
         if resume_case_ids:
-            ids = list(dict.fromkeys(resume_case_ids))[:count]
+            ids = list(dict.fromkeys(resume_case_ids))
             placeholders = ",".join("?" for _ in ids)
             # Draining narrows a resume to the case this worker STILL HOLDS: taking
             # a pending case back would be new work by another name.
@@ -1707,6 +1708,9 @@ def lease(conn, worker_id: str, count: int = 1,
                 " ORDER BY case_id ASC" + lock_clause,
                 [*ids, *own_params, *recipe_params, *cooldown_params, *handoff_params],
             ).fetchall()
+            # Cut to count only now, own live leases first: an id that cannot be
+            # resumed (done, held elsewhere) must not use up the place of one that can.
+            rows = sorted(rows, key=lambda r: r["lease_worker"] != worker_id)[:count]
             claim(rows, resumed=True)
 
         remaining = 0 if draining else count - len(out)
@@ -2805,7 +2809,8 @@ ENGINE_REFUNDS_MAX = 3
 
 def _engine_refund(conn, case_id: str, error: str) -> bool:
     """Is this failure a node whose container engine cannot start (see above)?"""
-    if not _ENGINE_BROKEN.search(error or ""):
+    # Only the part the event keeps (error[:500]): the cap below counts those events.
+    if not _ENGINE_BROKEN.search((error or "")[:500]):
         return False
     prior = conn.execute(
         "SELECT COUNT(*) n FROM events WHERE case_id = ? AND event IN ('failed', 'quarantined')"
@@ -3054,6 +3059,9 @@ def report_part(conn, lease_id: str, case_id: str, part: str, archive: str,
         mesh = conn.execute("SELECT sha256 FROM case_parts WHERE case_id=? AND part='mesh'",
                             (case_id,)).fetchone()
         if part == "mesh":
+            if mesh is None:
+                # After an admin reset_parts no mesh row is left, but the old mesh's fields are.
+                conn.execute("DELETE FROM case_fields WHERE case_id=?", (case_id,))
             if mesh is not None and mesh["sha256"] != sha256:
                 gone = conn.execute("SELECT COUNT(*) AS n FROM case_parts WHERE case_id=?",
                                     (case_id,)).fetchone()["n"]
@@ -3123,6 +3131,9 @@ UMAG_VERSION = 1
 # that is not a pedestrian field, whatever its header says.
 FIELD_MAX_BYTES = int(os.environ.get("CASEBROKER_FIELD_MAX_BYTES", str(64 * 1024 * 1024)))
 FIELD_MAX_POINTS = 4_000_000
+# Rows one case may hold (64 directions at the two published heights), as
+# RESIDUAL_MAX_DIRECTIONS: a node that invents directions or heights stops here.
+FIELD_MAX_ROWS = 128
 _FIELD_HEADER_KEYS = ("nx", "ny", "x0", "y0", "spacing_m", "height_m")
 _FIELD_HEADER_MAX = 1_000_000
 # The largest container a field can be: magic, version and header length, the
@@ -3299,6 +3310,12 @@ def _store_field(conn, lease_id: str, case_id: str, direction: str, header: dict
                 or (worker_ok is not None and not worker_ok(row["lease_worker"])):
             conn.execute("ROLLBACK")
             return "gone"
+        if _too_many_fields(conn, case_id) and conn.execute(
+                "SELECT 1 FROM case_fields WHERE case_id=? AND direction=?"
+                " AND ABS(height_m - ?) < 1e-6",    # REAL is 4 bytes on Postgres: no exact match
+                (case_id, direction, header["height_m"])).fetchone() is None:
+            conn.execute("ROLLBACK")
+            return "invalid: too many fields for one case"
         _insert_field(conn, case_id, direction, header, blob, sha, summary, row["lease_worker"], now)
         _event(conn, case_id, row["lease_worker"], "field_stored",
                "%s @ %g m, %d bytes" % (direction, header["height_m"], len(blob)), now)
@@ -3307,6 +3324,12 @@ def _store_field(conn, lease_id: str, case_id: str, direction: str, header: dict
         conn.execute("ROLLBACK")
         raise
     return "ok"
+
+
+@_locked    # reentrant; test_connection_safety wants every conn function locked or listed
+def _too_many_fields(conn, case_id: str) -> bool:
+    return conn.execute("SELECT COUNT(*) AS n FROM case_fields WHERE case_id=?",
+                        (case_id,)).fetchone()["n"] >= FIELD_MAX_ROWS
 
 
 def _insert_field(conn, case_id: str, direction: str, header: dict[str, Any], blob: bytes, sha: str,
@@ -3373,6 +3396,9 @@ def _backfill_field(conn, case_id: str, direction: str, header: dict[str, Any], 
                         (case_id, direction, header["height_m"])).fetchone():
             conn.execute("ROLLBACK")
             return "exists"
+        if _too_many_fields(conn, case_id):
+            conn.execute("ROLLBACK")
+            return "invalid: too many fields for one case"
         done = conn.execute("SELECT worker_id FROM events WHERE case_id=? AND event='done'"
                             " ORDER BY id DESC LIMIT 1", (case_id,)).fetchone()
         part = conn.execute("SELECT worker_id FROM case_parts WHERE case_id=? AND part=?",
@@ -4208,13 +4234,17 @@ def custody(conn, recipe: str | None = None, older_than: int = 0, limit: int = 2
         + " AND ".join(where) + " ORDER BY updated_at", params).fetchall()
     archived = {r["case_id"] for r in conn.execute(
         "SELECT DISTINCT case_id FROM case_artifacts WHERE kind = 'archive'").fetchall()}
-    held = {(r["case_id"], r["part"]): (r["sha256"] or "").lower()
-            for r in conn.execute("SELECT case_id, part, sha256 FROM case_blobs").fetchall()}
+    # Only the parts NOT held come back: every part and blob row of a big campaign
+    # is a million rows. shortcut: the done cases above are still read whole with
+    # their telemetry, page them by case_id like dataset_rows when that hurts.
     unheld: dict[str, list[tuple[str, int]]] = {}
-    for r in conn.execute("SELECT p.case_id, p.part, p.sha256, p.bytes FROM case_parts p"
-                          " JOIN cases c ON c.case_id = p.case_id WHERE c.state = 'done'").fetchall():
-        if held.get((r["case_id"], r["part"])) != (r["sha256"] or "").lower():
-            unheld.setdefault(r["case_id"], []).append((r["part"], int(r["bytes"] or 0)))
+    for r in conn.execute(
+            "SELECT p.case_id, p.part, p.bytes FROM case_parts p"
+            " JOIN cases c ON c.case_id = p.case_id"
+            " LEFT JOIN case_blobs b ON b.case_id = p.case_id AND b.part = p.part"
+            "   AND LOWER(b.sha256) = LOWER(p.sha256)"
+            " WHERE c.state = 'done' AND b.case_id IS NULL").fetchall():
+        unheld.setdefault(r["case_id"], []).append((r["part"], int(r["bytes"] or 0)))
     lo, hi = _FIELD_HEIGHT_BAND
     fields = {r["case_id"]: int(r["n"]) for r in conn.execute(
         "SELECT case_id, COUNT(DISTINCT direction) AS n FROM case_fields"
@@ -5202,7 +5232,9 @@ def status(conn, now: int | None = None, recipe: str | None = None) -> dict[str,
             # Seen, or still asking what to run: a node that refuses work on its own side
             # (a full disk) never leases, and used to age off this list while it waited.
             " FROM workers w WHERE w.last_seen > ? OR w.release_asked_at > ?"
-            " ORDER BY w.last_seen DESC LIMIT 500",
+            # Newest of the two times first, or the cut drops the node that only asks.
+            " ORDER BY CASE WHEN COALESCE(w.release_asked_at, 0) > w.last_seen"
+            " THEN w.release_asked_at ELSE w.last_seen END DESC LIMIT 500",
             (_now() - 86400, _now() - 86400))]
     # _solve_eta for every held case at once: a query per busy worker on every
     # dashboard poll was most of this call. Same rule, same 5000-line cap per case.
@@ -5517,7 +5549,9 @@ def list_errors(conn, limit: int = 2000) -> dict[str, Any]:
 # What a case's trail can say about one worker, newest-last: it took the case
 # ('leased', or 'resumed' after a node restart) and then how that ended.
 _WORKER_TRAIL = ("leased", "resumed", "done", "failed", "quarantined", "released",
-                 "stale-released", "cancelled")
+                 "stale-released", "cancelled", "handed-off")
+# A hand-off is a release to whoever reads the list (no outcome of its own).
+_TRAIL_OUTCOME = {"leased": "running", "resumed": "running", "handed-off": "released"}
 # worker_cases(outcome=...): the last thing the trail says, "running" being a lease
 # nothing has ended (in flight now, or the broker never heard the end).
 WORKER_OUTCOMES = ("done", "failed", "quarantined", "released", "stale-released",
@@ -5631,10 +5665,10 @@ def _trail_cases(conn, who: str, who_params: list, outcome: str | None,
         return None
     counts = {k: 0 for k in WORKER_OUTCOMES}
     for event, n in tally.items():
-        counts["running" if event in ("leased", "resumed") else event] += n
+        counts[_TRAIL_OUTCOME.get(event, event)] += n
     keep, params = "", list(base)
     if outcome in WORKER_OUTCOMES:
-        kept = ("leased", "resumed") if outcome == "running" else (outcome,)
+        kept = (outcome, *(e for e, o in _TRAIL_OUTCOME.items() if o == outcome))
         keep = " AND event IN (" + ",".join("?" * len(kept)) + ")"
         params += kept
     total = conn.execute("SELECT COUNT(*) n FROM events WHERE id IN (" + last + ")" + keep,
@@ -5661,7 +5695,7 @@ def _trail_cases(conn, who: str, who_params: list, outcome: str | None,
         c = info.get(e["case_id"], {})
         rows.append({
             "case_id": e["case_id"], "worker_id": e["worker_id"],
-            "outcome": "running" if e["event"] in ("leased", "resumed") else e["event"],
+            "outcome": _TRAIL_OUTCOME.get(e["event"], e["event"]),
             "ended_at": e["ts"], "detail": e["detail"],
             "started_at": c.get("started_at"), "takes": c.get("takes", 0),
             "recipe": c.get("recipe"), "city_cluster": c.get("city_cluster"),

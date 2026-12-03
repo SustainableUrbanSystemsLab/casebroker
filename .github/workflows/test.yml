@@ -32,7 +32,7 @@ jobs:
   # is forced to take is not a process. This is the forcing function.
   # ...and it stalled a THIRD time, at 0.5.0, because this ran on pull requests
   # only and the repo pushes straight to main. Now: a pull request is checked
-  # against its base, a push commit by commit, and the deploy waits for it.
+  # against its base and commit by commit, a push commit by commit, and the deploy waits for it.
   version:
     name: the version moves with the change
     runs-on: ubuntu-latest
@@ -49,6 +49,9 @@ jobs:
           if [ "$EVENT" = "pull_request" ]; then
             git fetch --no-tags origin "$BASE:refs/remotes/origin/$BASE"
             python3 scripts/bump_version.py --check --base "origin/$BASE"
+            # The push rule, before the merge: a merge commit or a rebase merge
+            # lands every commit of the branch on main, where each is checked.
+            python3 scripts/bump_version.py --check --range "origin/$BASE..HEAD"
           else
             python3 scripts/bump_version.py --check --range "${BEFORE}..HEAD"
           fi
@@ -86,6 +89,9 @@ jobs:
           # container, not a network hop -- db.py defaults to require.
           CASEBROKER_TEST_PG_DSN: postgresql://postgres:postgres@127.0.0.1:5432/campaign?sslmode=disable
           CASEBROKER_TEST_PG_SCRATCH: "1"
+          # The container is ours: "cannot connect" here is a real failure, and
+          # connect() applies the schema, so a skip would hide DDL Postgres refuses.
+          CASEBROKER_TEST_PG_REQUIRED: "1"
 
   docker:
     name: the image the server runs
@@ -197,9 +203,11 @@ jobs:
           docker push "$image:sha-${{ github.sha }}"
           # Two pushes a minute apart can finish out of order, and Watchtower
           # runs whatever :latest is: only main's tip may move it.
+          # shortcut: a red tip leaves :latest behind until the next green push,
+          # compare against the commit :latest carries if that ever bites.
           git fetch -q origin main
           if [ "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" ]; then
             docker push "$image:latest"
           else
-            echo "not main's tip; :latest left alone"
+            echo "::warning::not main's tip; :latest left alone, the newer run must go green to deploy"
           fi

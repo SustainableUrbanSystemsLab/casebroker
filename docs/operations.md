@@ -47,7 +47,8 @@ works when the service is down.
 > | --- | --- |
 > | `CASEBROKER_SETUP_TOKEN` | that token |
 > | `CASEBROKER_WRITE_TOKENS` (the shape production was already in) | one of those write tokens |
-> | neither — a laptop, or a host behind a firewall | nothing; it is open |
+> | only `CASEBROKER_READ_TOKENS` | refused (`403`) until `CASEBROKER_SETUP_TOKEN` is set |
+> | none of them — a laptop, or a host behind a firewall | nothing; it is open |
 >
 > Present it as `Authorization: Bearer <value>` or as `setup_token` in the body;
 > the dashboard shows a field for it whenever `GET /v1/auth/state` reports
@@ -521,7 +522,7 @@ survives redaction still names the exact database instance — host, port, user
 and database — which is reconnaissance handed out for free to anyone who can
 reach the URL. So the endpoint now answers two different callers differently:
 
-| field | anonymous | authenticated |
+| field | anonymous, a share link, a viewer, a read token | a caller that may write |
 | --- | --- | --- |
 | `ok`, `version`, `auth`, `db_ok` | yes | yes |
 | `db` (redacted DSN summary) | `null` | the summary |

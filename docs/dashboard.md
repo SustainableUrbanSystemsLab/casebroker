@@ -252,9 +252,9 @@ someone who will come back often.
 **The older way** still works, for brokers that set it. Set `CASEBROKER_READ_TOKENS` (same
 comma-separated shape as `CASEBROKER_WRITE_TOKENS`) to a *separate* value from your worker
 token, then click **Copy read-only link** in the Connection panel (it appears only when the
-broker has one). It fetches that token from `GET /v1/share-token` -- which itself requires
-write auth, and is not an escalation because a write credential already passes every read
-gate -- and builds a `https://.../?ro=1#token=...` URL (the token in the fragment, which
+broker has one). It fetches that token from `GET /v1/share-token` -- which needs an admin
+login or an env write token, since the token it returns cannot be revoked (an operator gets
+`403` and makes a share link instead) -- and builds a `https://.../?ro=1#token=...` URL (the token in the fragment, which
 no proxy logs; an older `?token=...&ro=1` link still works) that pre-fills the token, connects
 automatically, and shows a banner. It is one shared secret with no name, no expiry and no
 way back short of a redeploy, and it sits in the query string (so in the proxy's log),

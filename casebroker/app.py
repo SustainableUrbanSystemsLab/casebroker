@@ -107,8 +107,13 @@ def _redact_db_target(db_path: str) -> str:
 
 # -- payloads -----------------------------------------------------------------
 
+# A name that goes in a URL path segment (DELETE /v1/users/{username},
+# /v1/workers/tokens/{name}): one with a slash could never be revoked or deleted.
+_PATH_NAME = r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$"
+
+
 class SetupIn(BaseModel):
-    username: str = Field(min_length=1, max_length=64)
+    username: str = Field(pattern=_PATH_NAME)
     password: str = Field(min_length=12, max_length=256)
     # Only consulted when the deployment sets CASEBROKER_SETUP_TOKEN. Accepted
     # in the body as well as a bearer header so the browser setup form can send
@@ -144,9 +149,8 @@ class LoginIn(BaseModel):
 
 class PairStartIn(BaseModel):
     # Arrives from a machine nobody has authenticated yet, and ends up in an
-    # admin's browser -- so it is a strict charset, not "any 64 characters" like
-    # the admin-typed WorkerTokenIn below. It is also the worker id the machine
-    # will lease under, and ids are hostnames and cluster prefixes, never prose.
+    # admin's browser -- so it is a strict charset. It is also the worker id the
+    # machine will lease under, and ids are hostnames and cluster prefixes, never prose.
     name: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
     # SHA-256 of a token the NODE generated. The raw token never comes here.
     token_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -160,12 +164,13 @@ class PairPollIn(BaseModel):
 
 class WorkerTokenIn(BaseModel):
     # The worker id the machine will run under, so the credential and the
-    # dashboard row are the same thing.
-    name: str = Field(min_length=1, max_length=64)
+    # dashboard row are the same thing. PairStartIn's charset: the name is the
+    # path segment it is revoked by.
+    name: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
 class UserIn(BaseModel):
-    username: str = Field(min_length=1, max_length=64)
+    username: str = Field(pattern=_PATH_NAME)
     password: str = Field(min_length=12, max_length=256)
     # Defaults to the LESSER privilege on purpose: an operator adding a
     # colleague to watch the campaign should have to ask for admin explicitly,
@@ -274,8 +279,9 @@ class LeaseIn(BaseModel):
     cluster: str | None = None
     # Cases this worker holds a local checkpoint for (see db.lease): claimed
     # first, and handed back without spending an attempt when still leased to
-    # this same worker_id. Never honoured for a different worker -- the
-    # checkpoint is on that machine's own disk.
+    # this same worker_id. A case on another worker's live lease is not taken;
+    # a pending or expired one is taken like a fresh case, attempt spent (see
+    # db.lease).
     resume_case_ids: list[str] | None = Field(default=None, max_length=64)
     # WHICH CODE is asking. All optional and additive: a worker built before
     # them still leases exactly as it did. `build` is version+commit -- the
@@ -903,6 +909,20 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
                        "but not change it")
         raise HTTPException(status_code=401, detail="log in, or send a valid bearer token")
 
+    def require_campaign(request: Request) -> None:
+        """The write gate without the machine token, for parking and reopening
+        cases: a node never calls those, and its token sits in a file on a
+        shared lab PC. Adding and respec'ing cases stay on the write gate: the
+        admit and move scripts post them with whatever write token they hold."""
+        if _may_write_as(request, ("admin", "operator"), machine=False):
+            return
+        if _machine_principal(request):
+            raise HTTPException(
+                status_code=403,
+                detail="a machine credential cannot park or reopen cases; that "
+                       "needs an admin or operator login, or an environment write token")
+        require_write_token(request)
+
     def require_node(request: Request) -> None:
         """For GET /v1/node/release: a node asks it with a bearer token, and it
         WRITES (a worker row, `unfit`, a failed update). A session cookie must
@@ -1034,18 +1054,12 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
                 status_code=403,
                 detail=f"this account is a {user['role']}; {what} needs an admin")
 
-    def _is_authenticated(request: Request) -> bool:
-        """Whether this caller is anybody at all -- without raising.
-
-        For endpoints that must answer an anonymous caller, but can say more to
-        an operator. `require_*` raise, which is wrong when the response has to
-        succeed either way.
-        """
-        if _session_principal(request) or _machine_principal(request):
-            return True
-        if _env_token_ok(_supplied_token(request), (*tokens, *readonly_tokens)):
-            return True
-        return _share_principal(request) is not None
+    def _no_inherited_now(user) -> None:
+        """Before an operator changes a target: the apply mode is stored, and one
+        an admin left on "now" would make this change drop the fleet's cases
+        too. It goes back to "case"; "now" is the admin's choice each time."""
+        if user["role"] != "admin" and db.get_settings(conn).get("target_apply") == "now":
+            db.set_setting(conn, "target_apply", "case", by=user["username"])
 
     def require_session(request: Request):
         """Any logged-in human, viewer included. For the endpoints a viewer must
@@ -1056,6 +1070,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         return user
 
     WriteAuth = Depends(require_write_token)
+    CampaignAuth = Depends(require_campaign)
     PurgeAuth = Depends(require_purge)
     ReadAuth = Depends(require_read_token)
     AdminAuth = Depends(require_admin)
@@ -1143,7 +1158,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         db_ok, has_accounts = _db_state()
         # Every database touch on this endpoint has to fail SOFT -- the same rule
         # _db_state() above states, and the same bug one line further out.
-        # _is_authenticated resolves a session cookie through db.session_user and
+        # The check below resolves a session cookie through db.session_user and
         # ANY bearer token through db.worker_token_owner (the env token included,
         # because revocation is checked against the database), so during an
         # outage a CREDENTIALLED /healthz raised where an anonymous one answered
@@ -1154,7 +1169,10 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         # HEALTHCHECK carrying a credential would have restart-looped a broker
         # that was itself fine, which is what db_ok exists to prevent.
         try:
-            authed = _is_authenticated(request)
+            # Not "anybody at all": a share link, a viewer and a read token are
+            # credentials too, and none of them runs the broker. Open auth lets
+            # everyone "write", so it is ruled out first.
+            authed = not _auth_is_open() and _may_write_as(request, ("admin", "operator"))
         except Exception:                                    # noqa: BLE001
             # Failing CLOSED: the only field this gates is the DSN summary, so a
             # credential that cannot be resolved must hide it, never expose it.
@@ -1207,13 +1225,18 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
 
 
     @app.get("/v1/share-token", dependencies=[WriteAuth])
-    def share_token() -> dict[str, Any]:
-        """The read-only token, for building a shareable link. WRITE auth required.
+    def share_token(request: Request) -> dict[str, Any]:
+        """The read-only token, for building a shareable link. An ADMIN session
+        or an environment write token.
 
         This is not an escalation, which is the only reason it can exist: a write
         token already passes every read gate, so a caller who can call this can
         already do strictly more than the credential it returns. Handing them the
         lesser one discloses nothing they could not otherwise reach.
+
+        But the token it returns cannot be revoked short of a redeploy, so a
+        credential that CAN be (a machine token, an operator account) must not
+        fetch it: revoking that one would not end its read access.
 
         It exists because the alternative was worse in practice -- the dashboard
         asked an operator to go and fetch CASEBROKER_READ_TOKENS out of the
@@ -1226,6 +1249,11 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         dashboard must say "no read-only token is set on this broker" instead of
         silently offering a link that cannot authenticate.
         """
+        if not _may_write_as(request, ("admin",), machine=False):
+            raise HTTPException(
+                403, "the read-only token cannot be revoked, so only an admin or an "
+                     "environment write token may fetch it; make a share link "
+                     "instead (Settings > Sharing, POST /v1/shares)")
         if not readonly_tokens:
             raise HTTPException(404, "no read-only token is configured on this broker")
         return {"token": readonly_tokens[0]}
@@ -1337,7 +1365,8 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
             # So the setup form can ask for the bootstrap secret up front
             # instead of failing the submit. Whether one is REQUIRED is not
             # itself a secret; its value never leaves the server.
-            "setup_token_required": bool(setup_token or tokens) and db.count_users(conn) == 0,
+            "setup_token_required": bool(setup_token or tokens or readonly_tokens)
+                                    and db.count_users(conn) == 0,
             "user": user["username"] if user else None,
             "role": user["role"] if user else ("viewer" if share else None),
             # Set while this visitor is looking through a share link. Only WHEN
@@ -1383,6 +1412,11 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         elif tokens:
             accepted = list(tokens)
             hint = "one of its write tokens (CASEBROKER_WRITE_TOKENS)"
+        elif readonly_tokens:
+            # Locked for writes (see _may_write_as), so not "nothing configured".
+            raise HTTPException(
+                403, "this broker has read tokens only; set CASEBROKER_SETUP_TOKEN "
+                     "to create its first account")
         else:
             accepted = []       # nothing configured: a laptop, or behind a firewall
             hint = ""
@@ -1999,7 +2033,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         return out
 
 
-    @app.post("/v1/cases/land-audit", dependencies=[WriteAuth])
+    @app.post("/v1/cases/land-audit", dependencies=[CampaignAuth])
     def land_audit(dry_run: bool = True, limit: int = Query(50, ge=1, le=5000)) -> dict[str, Any]:
         """Find cases already in the campaign that are not on land, and park them.
 
@@ -2020,7 +2054,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         return db.quarantine_not_on_land(conn, footprints.on_land,
                                          dry_run=dry_run, limit=limit)
 
-    @app.post("/v1/cases/park", dependencies=[WriteAuth])
+    @app.post("/v1/cases/park", dependencies=[CampaignAuth])
     def park_cases(case_id: list[str] = Query(..., min_length=1, max_length=5000),
                    reason: str = Query(..., min_length=1, max_length=300),
                    dry_run: bool = True, limit: int = Query(50, ge=1, le=5000)) -> dict[str, Any]:
@@ -2030,7 +2064,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         TRUE and `limit` bounds the writes, as for reopen."""
         return db.park_cases(conn, case_id, reason, dry_run=dry_run, limit=limit)
 
-    @app.post("/v1/cases/reopen", dependencies=[WriteAuth])
+    @app.post("/v1/cases/reopen", dependencies=[CampaignAuth])
     def reopen_cases(error_contains: str | None = None, dry_run: bool = True,
                      limit: int = Query(50, ge=1, le=5000),
                      case_id: list[str] | None = Query(None),
@@ -2216,7 +2250,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         return out
 
     @app.get("/v1/node/release", dependencies=[Depends(require_node)])
-    def node_release(request: Request, worker_id: str,
+    def node_release(request: Request, worker_id: str = Query(min_length=1, max_length=200),
                      platform: str | None = Query(None, max_length=32),
                      build: str | None = Query(None, max_length=96),
                      failed_build: str | None = None,
@@ -2243,9 +2277,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
                               failed_build=(failed_build or "")[:96] or None,
                               failed_reason=failed_reason,
                               state=(state or "")[:200] or None,
-                              # A row is made for a node that has never leased; not for an id
-                              # longer than any a node uses.
-                              unfit=unfit if len(worker_id) <= 200 else None, cpu=cpu)
+                              unfit=unfit, cpu=cpu)
         out["url"], out["bytes"] = None, None
         size = _held(out.get("sha256")) if platform else None
         if size is not None:
@@ -2346,6 +2378,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         if "build" in body.model_fields_set:
             if body.build:
                 _guard_target(body.build, force=body.force)
+            _no_inherited_now(user)
             try:
                 db.set_target(conn, body.build, by=user["username"])
             except ValueError as exc:  # a blocked build: the database refuses it
@@ -2393,6 +2426,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         if not build:
             raise HTTPException(409, f"{body.worker_id} is not a canary: it follows the fleet")
         _guard_target(build, force=body.force)
+        _no_inherited_now(user)
         try:
             db.promote_canary(conn, body.worker_id, by=user["username"])
         except KeyError:
@@ -2406,6 +2440,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         """Back to the target before this one; with `block`, the kill switch."""
         if body.block:
             _admin_for(user, "the kill switch (it blocks a build)")
+        _no_inherited_now(user)
         try:
             db.roll_back(conn, by=user["username"], block=body.block)
         except ValueError as e:
@@ -2441,6 +2476,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         """The canary: move ONE worker to a build, ahead of the fleet."""
         if body.build:
             _guard_target(body.build, worker_id=worker_id, force=body.force)
+        _no_inherited_now(user)
         try:
             found = db.set_worker_target(conn, worker_id, body.build, by=user["username"])
         except ValueError as exc:  # a blocked build: the database refuses it
@@ -2706,7 +2742,9 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
     def _upload_state(case_id: str, part: str, sha: str, size: int, by: str | None) -> dict[str, Any]:
         st = _parts_store()
         held = db.blob_of(conn, case_id, part)
-        if held and held["sha256"] == sha:
+        # The file too, not the row alone: a row whose file is gone would answer
+        # "stored" for ever, and the node would never send the part again.
+        if held and held["sha256"] == sha and st.has(sha):
             return {"state": "stored", "offset": size}
         if st.has(sha):
             # The content is here already: an upload that finished before its row was
@@ -2882,6 +2920,9 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
             if p.is_file() and p.stat().st_mtime < cutoff:
                 stale.append((p, p.stat().st_size))
         if not dry_run:
+            # Again: a row written during the walk refers to a file listed above.
+            keep_sha = db.referenced_blobs(conn)
+            orphans = [o for o in orphans if o[0].name not in keep_sha]
             for p, _ in orphans + stale:
                 with contextlib.suppress(FileNotFoundError):
                     p.unlink()

@@ -76,7 +76,8 @@ self.addEventListener("notificationclick", (event) => {
   if (target.origin !== self.location.origin) target = new URL("/", self.location.origin);
   event.waitUntil((async () => {
     const tabs = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    const tab = tabs.find((c) => new URL(c.url).origin === self.location.origin);
+    // The dashboard itself ("/"): a /docs tab is the same origin and hears no "casebroker-open".
+    const tab = tabs.find((c) => { const u = new URL(c.url); return u.origin === self.location.origin && u.pathname === "/"; });
     if (tab) {
       // The tab moves itself (dashboard.html, "casebroker-open"): a change of
       // fragment is a step it already understands, and keeps everything loaded.

@@ -37,7 +37,9 @@ RESUMING=0
 [ -f "$PERSIST/case_270/processor0/constant/polyMesh/owner" ] && RESUMING=1
 
 FAILCOUNT_FILE="$PERSIST/.failcount"
-LOG_SIZE_BEFORE=$(stat -c%s "$PERSIST/12.log" 2>/dev/null || echo 0)
+# Progress is solver steps, not bytes: a solver that dies at start still appends its banner
+# and error to 12.log. grep -c prints 0 itself on no match; the default covers a missing file.
+STEPS_BEFORE=$(grep -c '^Time = ' "$PERSIST/12.log" 2>/dev/null); STEPS_BEFORE=${STEPS_BEFORE:-0}
 
 echo "$(date) starting $TAG on $(hostname), $NP ranks, TMPDIR=$TMPDIR, resuming=$RESUMING"
 df -h "$TMPDIR" | tail -1
@@ -65,15 +67,15 @@ finalize() {
     echo "$(date) copying result state back to $PERSIST (this can take a while for $NP processor dirs)"
     rsync -a --exclude 'pstore' --exclude 'xdg' "$SCRATCH/case_270/" "$PERSIST/case_270/" 2>&1 | tail -5
 
-    LOG_SIZE_AFTER=$(stat -c%s "$PERSIST/12.log" 2>/dev/null || echo 0)
+    STEPS_AFTER=$(grep -c '^Time = ' "$PERSIST/12.log" 2>/dev/null); STEPS_AFTER=${STEPS_AFTER:-0}
     PROGRESSED=0
-    [ "$LOG_SIZE_AFTER" -gt "$LOG_SIZE_BEFORE" ] && PROGRESSED=1
+    [ "$STEPS_AFTER" -gt "$STEPS_BEFORE" ] && PROGRESSED=1
 
     if grep -q "SIMPLE solution converged" "$PERSIST/12.log" 2>/dev/null; then
         echo "$(date) $TAG CONVERGED"
         rm -f "$FAILCOUNT_FILE"
     elif [ "$PROGRESSED" -eq 1 ]; then
-        echo "$(date) $TAG made progress this chunk (12.log grew $LOG_SIZE_BEFORE -> $LOG_SIZE_AFTER bytes) -- chaining a follow-up 8h job"
+        echo "$(date) $TAG made progress this chunk (12.log: $STEPS_BEFORE -> $STEPS_AFTER solver steps) -- chaining a follow-up 8h job"
         rm -f "$FAILCOUNT_FILE"
         sbatch --dependency=afterany:"$SLURM_JOB_ID" "$PERSIST/solve.sbatch"
     else

@@ -143,7 +143,7 @@ def test_a_page_past_the_end_falls_back_to_the_last_page_there_is():
         pytest.skip("node is not installed on this machine; the JS half cannot be executed here")
     script = """
       const asked = [], drawn = [];
-      let casesShownGen = 0, casesWantGen = 0, gen = 0;
+      let casesShownGen = 0, casesWantGen = 0, gen = 0, openDetailId = null;
       const casesBusy = () => {}, renderPager = () => {}, casesSkeletonDone = () => {};
       const renderCasesTable = (rows) => drawn.push(rows.length);
       const $ = () => ({ style: {} });

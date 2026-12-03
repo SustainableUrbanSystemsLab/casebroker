@@ -206,9 +206,6 @@ _ORDER = {k.key: i for i, k in enumerate(EVENTS)}
 #: pair-request, which create_pairing records for this.
 _FROM_EVENT = {"done": "case_done", "quarantined": "case_quarantined", "drain": "worker_drained",
                "update-failed": "update_failed", "pair-request": "pair_request", "unfit": "worker_unfit"}
-#: Quarantines an operator caused on purpose -- the land audit, a re-spec -- move
-#: hundreds of cases at once, and the person who clicked does not need telling.
-_SWEEPS = ("not on land:", "moved to ")
 _BROKER_DRAIN = ": drained by the broker: "
 
 
@@ -559,7 +556,9 @@ def _from_event(row: dict[str, Any]) -> Notice | None:
         body = " · ".join(x for x in (case, _where(row.get("spec")), worker) if x)
         return Notice(kind, "Case finished", body, _case_url(case), case)
     if kind == "case_quarantined" and case:
-        if detail.startswith(_SWEEPS):
+        # An operator's own quarantine -- land audit, park, cancel, re-spec -- has no worker
+        # and moves hundreds of cases at once; the lease-time one has none either and is news.
+        if not worker and not detail.startswith("attempts exhausted"):
             return None
         body = " · ".join(x for x in (case, _line(detail, 160), worker) if x)
         return Notice(kind, "Case quarantined", body, _case_url(case), case)

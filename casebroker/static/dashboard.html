@@ -3479,7 +3479,9 @@
     return s;
   }
 
-  function wfTrim() {
+  function wfTrim(id) {
+    // The case in hand goes last: a Map keeps first-insertion order, so a reopened old case was the one dropped.
+    const cur = wfStates.get(id); wfStates.delete(id); wfStates.set(id, cur);
     const loaded = [...wfStates.entries()].filter(([, s]) => s.field);
     for (const [, s] of loaded.slice(0, Math.max(0, loaded.length - WF_KEEP))) {
       s.field = null; s.status = "idle";
@@ -3632,7 +3634,7 @@
       const listing = await api(`/v1/cases/${encodeURIComponent(id)}/fields`);
       const fields = (listing.fields || []).filter((f) => Math.abs(f.height_m - 1.75) < 1e-6);
       if (fields.length) {
-        s.field = wfFromBroker(id, fields); s.status = "ready"; wfTrim();
+        s.field = wfFromBroker(id, fields); s.status = "ready"; wfTrim(id);
         wfRedraw(id);
         wfPrefetch(id);
         return;
@@ -3653,7 +3655,7 @@
       // Concatenated, not templated: the id comes from the FILE, and every template here
       // is held to esc(); this message is escaped where it is shown (wfDraw).
       if (f.h.case_id && f.h.case_id !== id) throw new Error("that file is " + f.h.case_id + ", not " + id);
-      s.field = f; s.status = "ready"; wfTrim();
+      s.field = f; s.status = "ready"; wfTrim(id);
     } catch (e) { s.status = "error"; s.err = e.message || String(e); }
     wfRedraw(id);
   }
@@ -7974,6 +7976,13 @@
       // page there is. Only ever downwards, so it cannot ask for ever.
       const last = Math.max(0, Math.floor((page.total - 1) / caseList.limit) * caseList.limit);
       if (!page.cases.length && last < caseList.offset) { caseList.offset = last; return loadCases(); }
+      // The open case fell off this page (every heartbeat reorders the list): asked for
+      // fresh and kept on top, or its panel closed under whoever was reading it.
+      if (openDetailId && !page.cases.some((c) => c.case_id === openDetailId)) {
+        const c = await api("/v1/cases/" + encodeURIComponent(openDetailId)).catch(() => null);
+        if (req.gen < casesShownGen || req.gen < casesWantGen) return;   // a newer answer drew meanwhile
+        if (c && c.case_id === openDetailId) page.cases.unshift(c);
+      }
       renderCasesTable(page.cases);
       renderPager();
     } catch (e) {
@@ -8635,7 +8644,7 @@
       body.setup_token = st;
     }
     try {
-      const r = await fetch($("broker").value.trim() + path, {
+      const r = await fetch(brokerBase($("broker").value) + path, {
         method: "POST", headers: { "Content-Type": "application/json" },
         credentials: "include", body: JSON.stringify(body),
       });
@@ -8661,7 +8670,7 @@
     // being told the signed-out account's notices, admin-only ones included.
     await pushForget();
     try {
-      await fetch($("broker").value.trim() + "/v1/auth/logout",
+      await fetch(brokerBase($("broker").value) + "/v1/auth/logout",
                   { method: "POST", credentials: "include" });
     } catch (e) { /* logging out locally is still the right outcome */ }
     await loadAuthState();
@@ -9089,6 +9098,9 @@
     // on its way when the catalog lands; the placeholder stays until it does
     // (workersSkeletonDone redraws this), rather than collapsing to nothing and
     // growing back. [] from an ANSWERED status is "no workers", and draws that.
+    // Not while a canary select has focus: a redraw closed it under the user. Only a select,
+    // a button keeps focus after a cancelled prompt and the table would stand still.
+    if (!document.activeElement?.matches("#relWorkers select"))
     $("relWorkers").innerHTML = (!lastStatus && skelOn.workers) ? relWorkersSkeleton() :
       workers.length === 0 ? "" :
       `<div class="table-wrap"><table><thead><tr><th>Worker</th><th>Runs</th><th>Canary target</th><th>New cases</th></tr></thead><tbody>`
@@ -9146,6 +9158,8 @@
         showToast(e.message);
       }
     }
+    // Out of the canary select first, or renderReleases leaves the row just changed as it was.
+    if ($("relWorkers").contains(document.activeElement)) document.activeElement.blur();
     await refresh();
     await loadReleases();
   }
@@ -9207,7 +9221,7 @@
   }
 
   async function userCall(path, opts) {
-    const r = await fetch($("broker").value.trim() + path,
+    const r = await fetch(brokerBase($("broker").value) + path,
                           Object.assign({ credentials: "include" }, opts));
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.detail || ("failed: " + r.status));
@@ -9566,7 +9580,7 @@
     const name = $("newMachine").value.trim();
     if (!name) { showToast("Give the machine a worker id first"); return; }
     try {
-      const r = await fetch($("broker").value.trim() + "/v1/workers/tokens", {
+      const r = await fetch(brokerBase($("broker").value) + "/v1/workers/tokens", {
         method: "POST", headers: { "Content-Type": "application/json" },
         credentials: "include", body: JSON.stringify({ name }),
       });
@@ -9593,7 +9607,7 @@
   const revokeMachine = async (name) => {
     if (!confirm("Revoke " + name + "? It stops being able to lease on its next request.")) return;
     try {
-      const r = await fetch($("broker").value.trim() + "/v1/workers/tokens/" +
+      const r = await fetch(brokerBase($("broker").value) + "/v1/workers/tokens/" +
                             encodeURIComponent(name),
                             { method: "DELETE", credentials: "include" });
       if (!r.ok) { showToast("revoke failed: " + r.status); return; }
@@ -10705,7 +10719,7 @@
       $("connectedSummary").style.display = "flex";
       // The env-token link is only for a broker that has a read token set; every
       // other one makes links in Settings > Sharing.
-      $("copyRoLink").style.display = health && health.readonly_auth ? "" : "none";
+      $("copyRoLink").style.display = health && health.readonly_auth && !(authState?.role && authState.role !== "admin") ? "" : "none";
       renderStatus(st);
       // Now, not only in the finally: step 5 waits on this payload, and the
       // finally is a case page and a notification poll away.
@@ -10738,6 +10752,7 @@
         $("signInNotice").style.display =
           (lastHealth && lastHealth.auth !== "accounts" && lastHealth.accounts) ? "flex" : "none";
         showErr("Authentication failed: invalid or expired bearer token");
+        loadAuthState();           // an ended session: Setup stops saying "Signed in". No refresh() after it, a wrong token would loop.
       } else {
         setConn("bad", "disconnected");
         showErr("Could not reach the E3D Simulation Broker: " + e.message);
@@ -10828,7 +10843,7 @@
     } catch (e) {
       showToast(e.status === 404
         ? "No read-only token is set on this broker (CASEBROKER_READ_TOKENS); make a link in Settings > Sharing"
-        : "Could not create a read-only link — a write token is required");
+        : "Could not create a read-only link: an admin is needed. Make a link in Settings > Sharing");
     }
   });
 

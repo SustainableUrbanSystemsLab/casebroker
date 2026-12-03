@@ -161,7 +161,7 @@ and nothing in the expected log file, this is the first thing to check.
 
 `standalone_solve_template.sbatch` resubmits itself (`sbatch --dependency=afterany:$SLURM_JOB_ID`)
 until the case converges (`SIMPLE solution converged` in the log), tracking
-progress by whether `12.log` grew this chunk. **Do not remove the failcount
+progress by whether `12.log` gained a solver step (a `Time = ` line) this chunk. **Do not remove the failcount
 check.** A version without it chained **120 times in under 90 minutes** when
 a bug (see §7) made every chunk fail in seconds — hammering the scheduler
 and very likely tripping Docker Hub's anonymous pull rate limit partway

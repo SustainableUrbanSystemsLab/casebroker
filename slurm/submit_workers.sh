@@ -60,6 +60,7 @@ esac
 is_count "$lanes" && is_count "$n" || usage
 [ $((lanes * n)) -le "$max_total" ] || { echo "refusing $((lanes * n)) jobs (limit $max_total)" >&2; exit 1; }
 [ -f "$script" ] || { echo "no such sbatch script: $script" >&2; exit 1; }
+script=$(cd "$(dirname "$script")" && pwd)/$(basename "$script")   # absolute: the cd below would lose a relative one
 [ -z "$after" ] || [[ "$after" =~ ^[0-9]+$ ]] || { echo "--after wants a job id, got '$after'" >&2; exit 1; }
 [ -z "$chunk" ] || [[ "$chunk" =~ ^[0-9]+([.][0-9]+)?$ ]] || { echo "--chunk-hours wants hours (0: never), got '$chunk'" >&2; exit 1; }
 

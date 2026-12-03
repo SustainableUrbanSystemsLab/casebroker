@@ -185,3 +185,17 @@ def test_the_server_image_waits_for_the_postgres_suite():
     for job in ("sqlite", "postgres-throwaway", "docker", "version"):
         assert job in needs, f"publish-image must wait for {job}"
     assert "secrets.DBSTRING" not in wf, "no CI job points the suite at the production database"
+    # A skip exits 0: connect() applies the schema, so DDL Postgres refuses looked
+    # like "unreachable" and the gate went green without running one test.
+    gate = wf.split("postgres-throwaway:", 1)[1].split("\n  docker:", 1)[0]
+    assert 'CASEBROKER_TEST_PG_REQUIRED: "1"' in gate, "the Postgres gate must fail, not skip"
+
+
+def test_a_pull_request_is_held_to_the_push_rule_before_it_merges():
+    """A branch of two commits and one bump passed the pull request check, then
+    failed commit by commit on main after a merge commit -- and the image was not
+    published. A red tip that skips :latest must at least say so."""
+    wf = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+    pr = wf.split('if [ "$EVENT" = "pull_request" ]; then', 1)[1].split("else", 1)[0]
+    assert '--check --range "origin/$BASE..HEAD"' in pr
+    assert "::warning::not main's tip" in wf
