@@ -4467,7 +4467,7 @@
       const scope = boot ? (r.recipe || recipeScope) : (r.recipe || "");
       const rescope = scope !== recipeScope;
       // Another scope's done count is not a case finishing: baseline again.
-      if (rescope) { recipeScope = scope; query = true; notifySeen = null; notifyPrevDone = null; }
+      if (rescope) { recipeScope = scope; query = true; notifySeen = null; }
       if (!boot) {
         applyDrawers(r);
         if (query) {
@@ -7337,7 +7337,7 @@
               <dd>${c.lease_expires ? esc(relTime(c.lease_expires)) : "—"}</dd>
               <!-- Ending a solve on purpose, with a reason in the trail: the one
                    place a live worker's lease is released by hand. -->
-              ${c.state === "leased" ? `<dt title="take this case off the node holding it; the node stops at its next heartbeat and the attempt is refunded">Pull off node</dt>
+              ${c.state === "leased" && isAdminNow() ? `<dt title="take this case off the node holding it; the node stops at its next heartbeat and the attempt is refunded">Pull off node</dt>
               <dd><button type="button" class="ghost" data-pull="${esc(c.case_id)}" data-worker="${esc(c.lease_worker || "")}" data-park="" title="back into the queue for the next node">Requeue</button>
                   <button type="button" class="ghost" data-pull="${esc(c.case_id)}" data-worker="${esc(c.lease_worker || "")}" data-park="1" title="into quarantine with the reason, where Reopen finds it">Park</button></dd>` : ""}
               <!-- The bar, with its moving band, means "a worker is on this right
@@ -8110,7 +8110,6 @@
   // On a plain-http broker on the LAN `Notification` is simply not defined, so
   // the toggle says why instead of failing silently when clicked.
   let notifySeen = null;        // ids of done cases at the last poll; null = no baseline yet
-  let notifyPrevDone = null;    // done COUNT at the last poll -- the accurate total
 
   function notifySupported() {
     return typeof Notification !== "undefined" && (window.isSecureContext !== false);
@@ -8121,7 +8120,7 @@
     $("notifyDone").checked = on;
     // A fresh enable must not announce the whole backlog: the next poll
     // establishes the baseline and only what happens AFTER it is news.
-    if (on) { notifySeen = null; notifyPrevDone = null; }
+    if (on) { notifySeen = null; }
   }
 
   async function requestNotifyPermission() {
@@ -8231,17 +8230,13 @@
     const ids = (page.cases || []).map((c) => c.case_id);
     if (notifySeen === null) {           // first poll after enabling: baseline only
       notifySeen = new Set(ids);
-      notifyPrevDone = doneCount;
       return;
     }
     const fresh = ids.filter((id) => !notifySeen.has(id));
     notifySeen = new Set(ids);
-    // The COUNT comes from /v1/status, which sees every case, not just this
-    // page -- so a burst larger than the page is still reported truthfully.
-    const grew = (doneCount != null && notifyPrevDone != null) ? doneCount - notifyPrevDone : fresh.length;
-    notifyPrevDone = doneCount;
+    // Only the ids decide: the count is read a moment earlier than this page, so
+    // a count that grew with no new id is a case already announced last poll.
     if (fresh.length > 0) fireNotification(fresh, doneCount);
-    else if (grew > 0) fireNotification([`${grew} case(s)`], doneCount);
   }
 
   // -- Push notifications: with the tab closed ---------------------------------
@@ -8976,8 +8971,9 @@
 
     // Roll back, and the kill switch, exist only once there is somewhere to go back to.
     const back = r.previous_target;
-    $("relRollbackBtn").hidden = !back;
-    $("relKillBtn").hidden = !(back && r.target_build);
+    $("relRollbackBtn").hidden = !back || back === r.target_build;
+    // ...and the kill switch only when that is another build: the broker answers 409 otherwise.
+    $("relKillBtn").hidden = !(back && r.target_build && back !== r.target_build);
     if (back) {
       $("relRollbackBtn").textContent = `Roll back to ${shortBuild(back)}`;
       $("relRollbackBtn").title = `Point the fleet back at ${back}; nodes move at the boundary chosen above.`;
@@ -9501,6 +9497,7 @@
       showToast(verb === "approve" ? "Machine approved" : "Request denied");
     } catch (err) {
       showToast(err.message);
+      pairShown = null;   // same list, but the button must come back: redraw it
     }
     loadPairings();
     loadMachines();
@@ -11322,7 +11319,7 @@
   // Scopes the status counts, the ETA, the case browser and the dataset at once.
   $("recipeScope").addEventListener("change", (e) => {
     recipeScope = e.target.value;
-    notifySeen = null; notifyPrevDone = null;   // another scope's count is not a case finishing
+    notifySeen = null;   // another scope's count is not a case finishing
     try { localStorage.setItem(LS_RECIPE, recipeScope); } catch (err) {}
     caseList.offset = 0;
     caseList.singleId = null;
@@ -11448,7 +11445,11 @@
       e.preventDefault();
       $("caseId").focus();
     } else if (e.key === "Escape") {
-      if (openDetailId) {
+      if (caseList.singleId) {
+        // A looked-up case is reopened by every load, so Escape leaves the lookup too.
+        caseList.singleId = null; $("caseId").value = ""; openDetailId = null;
+        requeryCases();
+      } else if (openDetailId) {
         openDetailId = null;
         loadCases();
       }

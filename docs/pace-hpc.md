@@ -54,9 +54,9 @@ near full from unrelated work:
 Neither fits a multi-GB CFD case. Use **Phoenix's `/storage/scratch1`**
 instead — a 6+ PB Lustre filesystem with essentially no relevant quota.
 Convention already used by the broker (`--done` in
-`phoenix_e3d_node.sbatch`): `/storage/scratch1/3/pkastner3/...`. ICE has no
-equivalent scratch mount for this account — this is the concrete reason the
-standalone-offload path targets Phoenix, not ICE.
+`phoenix_e3d_node.sbatch`): `/storage/scratch1/3/pkastner3/...`. ICE's scratch
+(`/storage/ice1`) is small, shared and purged each semester — this is the
+concrete reason the standalone-offload path targets Phoenix, not ICE.
 
 Inside a running job, solve on **node-local scratch** (`$TMPDIR`, ~1.4 TB,
 wiped at job end), not directly on the Lustre mount — OpenFOAM's

@@ -198,6 +198,14 @@ def auto() -> int:
     if parts(staged) > parts(head):
         print(f"version already moves {head} → {staged}")
         return 0
+    # The `git add` below stages the whole file: an edit left unstaged on purpose
+    # (a dependency line without its uv.lock entry) would ride along in this commit.
+    if subprocess.run(["git", "diff", "--quiet", "--", str(PYPROJECT), str(UV_LOCK),
+                       str(CHANGELOG)], cwd=ROOT).returncode:
+        print("pyproject.toml, uv.lock or CHANGELOG.md has unstaged changes, and the "
+              "version bump would commit them: stage or stash these files first",
+              file=sys.stderr)
+        return 1
     new = apply("patch")
     subprocess.run(["git", "add", "--", str(PYPROJECT), str(UV_LOCK), str(CHANGELOG)],
                    cwd=ROOT, check=True)

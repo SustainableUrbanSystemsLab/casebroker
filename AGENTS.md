@@ -51,10 +51,6 @@ a hand-edit of the database.
 that may be hours in. Check `lease_worker` and whether that worker is still
 heartbeating before touching a `leased` row.
 
-**A batch shell is not a login shell.** SLURM scripts don't source your profile,
-so `~/.local/bin` is not on `PATH` and `uv` is not found. Both sbatch scripts
-export it explicitly and check.
-
 **Check which build a machine is running.** A Phoenix job queued hours earlier
 started running old code and quarantined ~900 cases (the Python worker, retired
 since). Every node now declares its `build` with each lease, the fleet table
@@ -93,9 +89,6 @@ the builder's `<site>_terrain.stl` (ped_grid refuses anything that does not span
 the core), and anything sampling many points must be a surface, run
 `-parallel` -- OpenFOAM 12's per-point cell search on a snappy mesh never
 finished 508k points (docs/fleet.md, "The pedestrian field").
-
-**Delete `__pycache__` after editing modules in `real_cities/`.** A stale
-bytecode cache made a fixed function look broken for several rounds.
 
 **Reproduce a quarantined case before diagnosing it.** `v2-00697fb4542aa4c6`
 failed every rung with a floating-point trap and a mesh warning of skewness

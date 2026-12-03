@@ -107,3 +107,18 @@ def test_a_corrupted_copy_is_refused_by_the_broker_and_left_on_the_list(tmp_path
     out = rr.report(AppBroker(c), done, post=True, pause=0)
     assert out["reported"] == [] and len(out["refused"]) == 1 and "409" in out["refused"][0]
     assert c.get("/v1/custody", headers=W).json()["missing_archive"] == 1
+
+
+def test_a_custody_list_the_broker_cut_fails_the_run_and_says_how_many_were_not_looked_at(tmp_path, monkeypatch, capsys):
+    view = {"cases": [], "listed": 5000, "total": 6000}
+
+    class CutBroker(rr.Broker):
+        def call(self, method, path, body=None):
+            return view
+
+    monkeypatch.setattr(rr, "Broker", CutBroker)
+    argv = ["--broker", "http://test", "--token", "w", "--done", str(tmp_path)]
+    assert rr.main(argv) == 1, "zeros from a cut list are not 'all is fine'"
+    assert "1000 newer cases were not looked at" in capsys.readouterr().err
+    view["total"] = 5000
+    assert rr.main(argv) == 0

@@ -362,8 +362,6 @@ def test_register_upload_sends_every_file_in_chunks(tmp_path, monkeypatch, app, 
 def test_register_upload_rides_out_a_dropped_connection_and_a_deploy(tmp_path, monkeypatch, app, admin, capsys):
     """A CI runner's upload meets the broker restarting under Watchtower (502 from the proxy)
     and a reset connection: it waits, asks where the upload stands, and goes on."""
-    import urllib.error
-
     from casebroker import partstore
 
     monkeypatch.setattr(partstore, "SUGGESTED_CHUNK", 700)
@@ -373,7 +371,7 @@ def test_register_upload_rides_out_a_dropped_connection_and_a_deploy(tmp_path, m
     def flaky(*a, **kw):
         calls.append(1)
         if len(calls) == 2:
-            raise urllib.error.URLError("connection reset by peer")
+            return 0, {"detail": "connection reset by peer"}   # what _put_bytes makes of a URLError
         if len(calls) == 3:
             return 502, {}
         return real(*a, **kw)
@@ -428,7 +426,7 @@ def test_hidden_means_hidden_even_on_a_button():
     button's display: inline-flex used to win over the attribute and show them anyway."""
     assert "[hidden] { display: none !important; }" in DASH
     i = DASH.index("function renderReleases(")
-    assert '$("relRollbackBtn").hidden = !back;' in DASH[i:i + 4000]
+    assert '$("relRollbackBtn").hidden = !back ||' in DASH[i:i + 4000]
 
 
 def test_release_upload_succeeds_when_part_store_is_at_max_bytes(tmp_path, monkeypatch):

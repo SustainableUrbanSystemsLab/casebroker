@@ -440,7 +440,7 @@ def _read_password(args, prompt: str) -> str | None:
     `ps` output, and in any process listing the machine keeps.
     """
     if args.password_stdin:
-        pw = sys.stdin.readline().rstrip("\n")
+        pw = sys.stdin.readline().rstrip("\r\n")   # as the login commands read it
         if len(pw) < 12:
             print("password must be at least 12 characters", file=sys.stderr)
             return None
@@ -471,7 +471,11 @@ def cmd_account_create(args) -> int:
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
-    except Exception:                                    # noqa: BLE001
+    except Exception as exc:                             # noqa: BLE001
+        import sqlite3
+        # Only the unique error means "exists"; a lost connection must not read as that.
+        if not (isinstance(exc, sqlite3.IntegrityError) or getattr(exc, "sqlstate", None) == "23505"):
+            raise
         print("an account named %r already exists" % args.username, file=sys.stderr)
         return 1
     print("created %s (%s)" % (user["username"], user["role"]))
@@ -598,7 +602,7 @@ def _call(opener, broker: str, method: str, path: str, payload=None,
           timeout: float = 30.0):
     """(status, decoded body). Never raises on an HTTP error status -- the
     caller wants to explain a 401 or a 409, not print a traceback at someone
-    who simply mistyped a password."""
+    who simply mistyped a password. A broker that cannot be reached is status 0."""
     data = json.dumps(payload).encode() if payload is not None else None
     req = urllib.request.Request(
         broker.rstrip("/") + path, data=data, method=method,
@@ -611,6 +615,8 @@ def _call(opener, broker: str, method: str, path: str, payload=None,
             return e.code, json.loads(e.read().decode() or "{}")
         except Exception:                                    # noqa: BLE001
             return e.code, {}
+    except OSError as exc:                           # URLError, a reset connection, a timeout
+        return 0, {"detail": str(getattr(exc, "reason", None) or exc)}
 
 
 # -- releases: the catalog from a terminal or a CI step ------------------------
@@ -628,7 +634,7 @@ def _admin_session(args):
     opener = _cookie_opener()
     status, body = _call(opener, args.broker, "GET", "/v1/auth/state")
     if status != 200:
-        print("cannot reach %s (%s)" % (args.broker, status), file=sys.stderr)
+        print("cannot reach %s (%s)" % (args.broker, body.get("detail", status)), file=sys.stderr)
         return None
     if body.get("needs_setup"):
         print("this broker has no account yet -- create the admin account first "
@@ -825,11 +831,8 @@ def cmd_release_list(args) -> int:
 
 def _sha256_file(path: pathlib.Path) -> str:
     import hashlib
-    h = hashlib.sha256()
     with open(path, "rb") as f:
-        while block := f.read(4 * 1024 * 1024):
-            h.update(block)
-    return h.hexdigest()
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def _put_bytes(opener, broker: str, path: str, data: bytes, timeout: float = 300.0):
@@ -845,6 +848,8 @@ def _put_bytes(opener, broker: str, path: str, data: bytes, timeout: float = 300
             return e.code, json.loads(e.read().decode() or "{}")
         except Exception:                                    # noqa: BLE001
             return e.code, {}
+    except OSError as exc:                           # URLError, a reset connection, a timeout
+        return 0, {"detail": str(getattr(exc, "reason", None) or exc)}
 
 
 #: Answers that mean "not now" rather than "no": a dropped connection (0), a proxy
@@ -873,14 +878,8 @@ def _upload_release_file(opener, broker: str, row: dict, path: pathlib.Path,
     where = "/v1/releases/%s/%s/upload" % (quote(build, safe=""), quote(platform, safe=""))
     deadline = time.monotonic() + wait_seconds
 
-    def attempt(call):
-        try:
-            return call()
-        except OSError as exc:                       # URLError, a reset connection, a timeout
-            return 0, {"detail": str(getattr(exc, "reason", None) or exc)}
-
     def ask():
-        return attempt(lambda: _call(opener, broker, "POST", where, {"sha256": sha, "bytes": size}, timeout=60))
+        return _call(opener, broker, "POST", where, {"sha256": sha, "bytes": size}, timeout=60)
 
     status, body = ask()
     missed = 0
@@ -916,7 +915,7 @@ def _upload_release_file(opener, broker: str, row: dict, path: pathlib.Path,
         with open(path, "rb") as f:
             f.seek(offset)
             data = f.read(chunk)
-        status, body = attempt(lambda: _put_bytes(opener, broker, "%s?offset=%d&bytes=%d" % (where, offset, size), data))
+        status, body = _put_bytes(opener, broker, "%s?offset=%d&bytes=%d" % (where, offset, size), data)
         if status == 409:
             # Not where the broker's upload stands (a chunk that did arrive, retried): ask
             # where it is and go on from there.
@@ -1068,10 +1067,7 @@ def cmd_fields_reprobe(args) -> int:
                 quote(case_id, safe=""), quote(direction, safe=""), "" if args.apply else "?dry_run=true")
             body = f.read_bytes()
             for missed in range(6):
-                try:
-                    status, got = _put_bytes(opener, args.broker, where, body, timeout=120)
-                except OSError as exc:                   # URLError, a reset connection, a timeout
-                    status, got = 0, {"detail": str(getattr(exc, "reason", None) or exc)}
+                status, got = _put_bytes(opener, args.broker, where, body, timeout=120)
                 if status not in _HICCUPS:
                     break
                 print("  %s %s: %s; trying again in %d s" % (case_id, direction, got.get("detail", status),

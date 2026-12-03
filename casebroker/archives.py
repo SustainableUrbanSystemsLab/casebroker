@@ -100,11 +100,8 @@ def read_manifest(archive: Path, case_id: str) -> dict | None:
 
 
 def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
     with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def status(done: Path, case_id: str, verify: bool = False) -> CaseArchives:

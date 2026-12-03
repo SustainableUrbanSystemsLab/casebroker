@@ -474,11 +474,8 @@ def _write_parquet(path: pathlib.Path, rows: list[dict[str, Any]], schema) -> No
 
 
 def sha256_file(path: pathlib.Path) -> str:
-    h = hashlib.sha256()
     with open(path, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def tree_digest(root: pathlib.Path, workers: int = 4) -> dict[str, Any]:

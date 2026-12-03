@@ -54,6 +54,21 @@ def test_the_hook_moves_patch_and_stages_all_three_files(repo):
         "what was under Unreleased now sits under the version it lands in"
 
 
+def test_an_unstaged_edit_in_a_bumped_file_stops_the_commit_instead_of_riding_along(repo, capsys):
+    (repo / "a.txt").write_text("x")
+    git(repo, "add", "a.txt")
+    with (repo / "pyproject.toml").open("a", encoding="utf-8") as f:
+        f.write('dependencies = ["half-added"]\n')        # work in progress, not staged
+    assert bv.main(["--auto"]) == 1
+    assert "stage or stash" in capsys.readouterr().err
+    assert "half-added" not in git(repo, "show", ":pyproject.toml")
+    assert 'version = "0.5.0"' in (repo / "pyproject.toml").read_text(encoding="utf-8"), "nothing was bumped"
+    # Staged, it is the committer's choice, and the hook goes on as before.
+    git(repo, "add", "pyproject.toml")
+    assert bv.main(["--auto"]) == 0
+    assert 'version = "0.5.1"' in git(repo, "show", ":pyproject.toml")
+
+
 def test_a_bump_made_by_hand_is_left_alone(repo):
     (repo / "pyproject.toml").write_text('[project]\nname = "casebroker"\nversion = "0.6.0"\n')
     git(repo, "add", "pyproject.toml")

@@ -1090,18 +1090,16 @@ class PgConnection:
                         self._reconnect()
                     except Exception:
                         pass          # next request tries again
+            # A COMMIT or ROLLBACK that failed ended the transaction all the same:
+            # left open, a bare connection would never reconnect again.
+            if verb.startswith(("COMMIT", "ROLLBACK")):
+                self._in_tx = False
             raise
         if verb.startswith("BEGIN"):
             self._in_tx = True
         elif verb.startswith("COMMIT") or verb.startswith("ROLLBACK"):
             self._in_tx = False
         return _PgCursor(cur)
-
-    def executescript(self, sql: str) -> None:
-        if getattr(self._raw, "closed", False):
-            self._reconnect()
-        with self._raw.cursor() as cur:
-            cur.execute(sql)
 
 
 class PgPool(PgConnection):
@@ -1201,10 +1199,6 @@ class PgPool(PgConnection):
         with self.session() as c:
             return c.execute(sql, params)
 
-    def executescript(self, sql: str) -> None:
-        with self.session() as c:
-            c.executescript(sql)
-
     def _reconnect(self) -> bool:
         held = getattr(self._local, "conn", None)
         return held._reconnect() if held is not None else False
@@ -1294,7 +1288,9 @@ def _connect_postgres(dsn: str, pool: int = 1) -> PgConnection:
     # handshake gets a plaintext session instead of a failure.
     kwargs = {"autocommit": True, "row_factory": dict_row, "prepare_threshold": None}
     if "sslmode=" not in dsn:
-        kwargs["sslmode"] = "require"
+        # Into the DSN, not a keyword: _reconnect connects with the DSN alone.
+        from psycopg.conninfo import make_conninfo
+        dsn = make_conninfo(dsn, sslmode="require")
     raw = psycopg.connect(dsn, **kwargs)
     wrapped = PgConnection(raw, dsn)
     with _LOCK:
@@ -1510,8 +1506,8 @@ GB_PER_MCELL = float(os.environ.get("CASEBROKER_GB_PER_MCELL", "2.0"))
 # Which of a pending case's meshes the BROKER holds: the case another node
 # started, which a node that fetches from the part store can continue.
 # A case built on another (cases.needs_case, docs/mrt.md) is handed out only once
-# that one is done. Checked in the fresh-case query alone: a resume is this
-# worker's own case, which it could only hold if the need was met when it leased.
+# that one is done. Checked for a resume too: a resume also takes a pending or
+# expired case by id, and the case it needs may have been reopened since.
 _NEEDS_MET_SQL = (" AND (cases.needs_case IS NULL OR EXISTS (SELECT 1 FROM cases n"
                   " WHERE n.case_id = cases.needs_case AND n.state = 'done'))")
 
@@ -1569,9 +1565,9 @@ def lease(conn, worker_id: str, count: int = 1,
     worker that restarted (walltime, preemption, Ctrl-C) is continuing its own
     work, not retrying a failure. The old lease_id is superseded, so a zombie of
     the previous process gets 409 on its next heartbeat exactly as before. A case
-    is never resumed by a DIFFERENT worker -- the checkpoint is on that machine's
-    local disk -- so a foreign id in the list simply does not match and the case
-    stays where it is.
+    another worker holds on a live lease does not match and stays where it is; a
+    pending or expired one is taken by id like a fresh case, attempt spent, and
+    only once the case it needs is done. The split filter does not apply.
     """
     now = now or _now()
     expires = now + lease_seconds
@@ -1707,7 +1703,7 @@ def lease(conn, worker_id: str, count: int = 1,
                 "SELECT case_id, spec, attempts, max_attempts, state, lease_worker"
                 " FROM cases WHERE case_id IN (" + placeholders + ")"
                 " AND " + own_only + recipe_sql + _RECENTLY_FAILED_HERE_SQL +
-                _RECENTLY_HANDED_OFF_HERE_SQL +
+                _RECENTLY_HANDED_OFF_HERE_SQL + _NEEDS_MET_SQL +
                 " ORDER BY case_id ASC" + lock_clause,
                 [*ids, *own_params, *recipe_params, *cooldown_params, *handoff_params],
             ).fetchall()
@@ -1745,8 +1741,9 @@ def lease(conn, worker_id: str, count: int = 1,
                 " ORDER BY priority ASC, " + order_sql + "case_id ASC LIMIT ?" + lock_clause)
             # A row whose attempts are spent is quarantined by claim() and still used
             # up a place under LIMIT: ask again for the places it took, or a worker
-            # is told "nothing" (and backs off) with pending work behind it.
-            for _ in range(4):
+            # is told "nothing" (and backs off) with pending work behind it. It ends:
+            # each further round needs a row quarantined in the one before.
+            while True:
                 rows = conn.execute(fresh_sql, [*params, count - len(out)]).fetchall()
                 if not claim(rows, resumed=False) or len(out) >= count:
                     break
@@ -2013,10 +2010,11 @@ def release_files_to_drop(conn, keep_builds: int, now: int | None = None) -> lis
     builds = [r["build"] for r in conn.execute(
         "SELECT build, MAX(added_at) AS at FROM releases GROUP BY build ORDER BY at DESC, build DESC").fetchall()]
     keep = set(builds[:max(0, keep_builds)])
-    previous = _setting(conn, "previous_target")
-    if previous:
-        keep.add(previous)
-    keep |= {b for b in builds if b not in keep and release_in_use(conn, b, now=now)}
+    # The rules of release_in_use, read once and not once per old build.
+    keep |= {_setting(conn, "target_build"), _setting(conn, "previous_target")}
+    keep |= {r["target_build"] for r in conn.execute(
+        "SELECT DISTINCT target_build FROM workers").fetchall()}
+    keep |= {r["build"] for r in _live_workers(conn, now)}
     rows = conn.execute("SELECT build, sha256 FROM releases").fetchall()
     held_elsewhere = {r["sha256"] for r in rows if r["build"] in keep}
     held_elsewhere |= {r["sha256"] for r in conn.execute("SELECT DISTINCT sha256 FROM case_blobs").fetchall()}
@@ -2236,7 +2234,8 @@ def _policy_lock(conn) -> None:
 def set_blocked_builds(conn, builds: Iterable[str], by: str | None = None,
                        now: int | None = None) -> None:
     """Replace the builds refused at the lease. ValueError, with nothing written,
-    when one of them is the fleet's target: every node's lease would be refused."""
+    when one of them is the fleet's target: every node's lease would be refused.
+    A canary held on one of them follows the fleet again."""
     builds = sorted(set(builds))
     conn.execute("BEGIN IMMEDIATE")
     try:
@@ -2246,6 +2245,16 @@ def set_blocked_builds(conn, builds: Iterable[str], by: str | None = None,
             raise ValueError("%s is the fleet's target; blocking it would refuse every node's "
                              "lease. Move the target first, or use rollback with block" % target)
         _set_setting(conn, "blocked_builds", json.dumps(builds), by, now)
+        if builds:
+            # A canary left on a blocked build would install it and never lease.
+            marks = ",".join("?" * len(builds))
+            for r in conn.execute(
+                    "SELECT worker_id, target_build FROM workers WHERE target_build IN (%s)"
+                    " ORDER BY worker_id" % marks, builds).fetchall():
+                _event(conn, None, by, "worker-target", "%s -> (fleet): %s is blocked" % (
+                    r["worker_id"], r["target_build"]), now)
+            conn.execute("UPDATE workers SET target_build = NULL, target_set_at = NULL"
+                         " WHERE target_build IN (%s)" % marks, builds)
         conn.execute("COMMIT")
     except Exception:
         conn.execute("ROLLBACK")
@@ -2255,9 +2264,9 @@ def set_blocked_builds(conn, builds: Iterable[str], by: str | None = None,
 @_locked    # reentrant; test_connection_safety wants every conn function locked or listed
 def _refuse_blocked(conn, build: str | None) -> None:
     _policy_lock(conn)
-    # A blocked target is refused to every node at the lease: the fleet would stop.
+    # A blocked build is refused at every lease: the fleet, or the canary, would stop.
     if build and build in json.loads(_setting(conn, "blocked_builds") or "[]"):
-        raise ValueError("%s is blocked; unblock it before it can be the fleet's target" % build)
+        raise ValueError("%s is blocked; unblock it before it can be a target" % build)
 
 
 def _set_target(conn, build: str | None, by: str | None, now: int) -> None:
@@ -2379,11 +2388,19 @@ def roll_back(conn, by: str | None = None, block: bool = False, now: int | None 
 @_locked
 def set_worker_target(conn, worker_id: str, build: str | None, by: str | None = None,
                       now: int | None = None) -> bool:
+    """ValueError for a blocked build: the canary would install it and never lease."""
     now = now or _now()
-    n = conn.execute("UPDATE workers SET target_build = ?, target_set_at = ? WHERE worker_id = ?",
-                     (build, now if build else None, worker_id)).rowcount
-    if n:
-        _event(conn, None, by, "worker-target", "%s -> %s" % (worker_id, build or "(fleet)"), now)
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        _refuse_blocked(conn, build)
+        n = conn.execute("UPDATE workers SET target_build = ?, target_set_at = ? WHERE worker_id = ?",
+                         (build, now if build else None, worker_id)).rowcount
+        if n:
+            _event(conn, None, by, "worker-target", "%s -> %s" % (worker_id, build or "(fleet)"), now)
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
     return bool(n)
 
 
@@ -2931,6 +2948,7 @@ def release(conn, lease_id: str, reason: str = "released",
     once and is handed its own case straight back, which is no handoff at all.
     """
     now = now or _now()
+    reason = (reason or "released")[:500]   # the node's text, into a table of millions of rows
     conn.execute("BEGIN IMMEDIATE")
     try:
         row = _by_lease(conn, lease_id)
@@ -5870,16 +5888,25 @@ def set_role(conn, username: str, role: str) -> bool:
     if role not in ROLES:
         raise ValueError("unknown role %r; expected one of %s"
                          % (role, ", ".join(ROLES)))
-    row = conn.execute("SELECT role FROM users WHERE username = ?",
-                       (username,)).fetchone()
-    if not row:
-        return False
-    if row["role"] == "admin" and role != "admin" and count_admins(conn) <= 1:
-        raise ValueError(
-            "%r is the only admin; promote another account before demoting it, "
-            "or nobody will be able to manage this broker" % username)
-    conn.execute("UPDATE users SET role = ? WHERE username = ?", (role, username))
-    return True
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        # Two admins demoting each other at once would each count two: on Postgres
+        # the second waits here, then counts again. SQLite has one writer already.
+        if isinstance(conn, PgConnection):
+            conn.execute("SELECT id FROM users WHERE role = 'admin' FOR UPDATE")
+        row = conn.execute("SELECT role FROM users WHERE username = ?",
+                           (username,)).fetchone()
+        if row and row["role"] == "admin" and role != "admin" and count_admins(conn) <= 1:
+            raise ValueError(
+                "%r is the only admin; promote another account before demoting it, "
+                "or nobody will be able to manage this broker" % username)
+        if row:
+            conn.execute("UPDATE users SET role = ? WHERE username = ?", (role, username))
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    return bool(row)
 
 
 @_locked
@@ -5891,17 +5918,25 @@ def delete_user(conn, username: str) -> bool:
     the deployment permanently unmanageable, with the database the only way
     back in.
     """
-    row = conn.execute("SELECT id, role FROM users WHERE username = ?",
-                       (username,)).fetchone()
-    if not row:
-        return False
-    if row["role"] == "admin" and count_admins(conn) <= 1:
-        raise ValueError(
-            "%r is the only admin; create another before deleting it, or "
-            "nobody will be able to manage this broker" % username)
-    conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["id"],))
-    conn.execute("DELETE FROM users WHERE id = ?", (row["id"],))
-    return True
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        # As in set_role: the second of two deletes waits, then counts again.
+        if isinstance(conn, PgConnection):
+            conn.execute("SELECT id FROM users WHERE role = 'admin' FOR UPDATE")
+        row = conn.execute("SELECT id, role FROM users WHERE username = ?",
+                           (username,)).fetchone()
+        if row and row["role"] == "admin" and count_admins(conn) <= 1:
+            raise ValueError(
+                "%r is the only admin; create another before deleting it, or "
+                "nobody will be able to manage this broker" % username)
+        if row:
+            conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["id"],))
+            conn.execute("DELETE FROM users WHERE id = ?", (row["id"],))
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    return bool(row)
 
 
 @_locked
@@ -6251,16 +6286,20 @@ def quarantine_not_on_land(conn, is_land, dry_run: bool = True,
     conn.execute("BEGIN IMMEDIATE")
     try:
         for cid in ids_hit:
-            conn.execute(
-                "UPDATE cases SET state='quarantined', lease_id=NULL, updated_at=?"
-                " WHERE case_id=? AND state NOT IN ('done', 'quarantined')", (now, cid))
+            # A case a node finished since the scan stays done: no event, not counted.
+            if not conn.execute(
+                    "UPDATE cases SET state='quarantined', lease_id=NULL, lease_worker=NULL,"
+                    " lease_expires=NULL, leased_at=NULL, updated_at=?"
+                    " WHERE case_id=? AND state NOT IN ('done', 'quarantined')",
+                    (now, cid)).rowcount:
+                continue
             _event(conn, cid, None, "quarantined",
                    "not on land: the building atlas publishes no tile here", now)
+            out["quarantined"] += 1
         conn.execute("COMMIT")
     except Exception:
         conn.execute("ROLLBACK")
         raise
-    out["quarantined"] = len(ids_hit)
     return out
 
 

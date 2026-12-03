@@ -354,11 +354,13 @@ git config core.hooksPath .githooks
 From then on `git commit` runs `scripts/bump_version.py --auto`, which edits
 the three files that have to agree — `pyproject.toml`, `uv.lock`, and a dated
 `## [x.y.z]` heading in `CHANGELOG.md` with the `Unreleased` entries now
-beneath it — and stages them into the commit being made. A MINOR or MAJOR
+beneath it — and stages them into the commit being made. It stages the whole
+file, so it refuses the commit while one of the three has unstaged edits: stage
+or stash them first. A MINOR or MAJOR
 change is bumped by hand in the same commit, and the hook leaves it alone:
 
 ```bash
-python3 scripts/bump_version.py --level minor    # or --major
+python3 scripts/bump_version.py --level minor    # or --level major
 ```
 
 `SKIP_VERSION_BUMP=1 git commit` leaves the number where it is; CI still
@@ -484,7 +486,7 @@ Two things used to make that number unbounded, and both are fixed:
   both halves.
 
 If the service still restarts under memory pressure, in order: confirm the
-instance is at least 512 MB; check `/healthz` is not being hit with `refresh=true`
+instance is at least 512 MB; check `/v1/cases/{id}/footprints` is not being hit with `refresh=true`
 by something in a loop; then lower `CASEBROKER_DUCKDB_MEMORY` — a query that no
 longer fits spills to disk and gets slower, which is the failure you want.
 
@@ -541,7 +543,7 @@ file. In this order:
    `docker compose exec postgres psql -U admin -d casebroker -c "ALTER ROLE admin PASSWORD '<new>'"`.
 2. Put the new value in `.env` (`POSTGRES_PASSWORD`, and
    `POSTGRES_PASSWORD_URLENCODED` if it has characters a URL must escape), then
-   `docker compose up -d casebroker`: the restart is what the new credential needs.
+   `docker compose up -d broker`: the restart is what the new credential needs.
 3. **Your workstation** — whichever file you keep a DSN in. `casebroker doctor`
    finds every copy on the box and tells you which ones still authenticate, so
    run it rather than trying to remember.

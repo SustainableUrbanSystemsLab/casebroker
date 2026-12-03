@@ -39,6 +39,7 @@ class Broker:
     def __init__(self, url: str, token: str):
         self.url = url.rstrip("/")
         self.token = token
+        self.cut = 0            # cases the broker's custody list left out of its answer
 
     def call(self, method: str, path: str, body: Any = None) -> Any:
         data = json.dumps(body).encode() if body is not None else None
@@ -51,6 +52,9 @@ class Broker:
 
     def missing_archives(self) -> list[str]:
         view = self.call("GET", "/v1/custody?" + urllib.parse.urlencode({"limit": 5000}))
+        # The list is the oldest `limit` cases missing anything; a newer one missing its
+        # archive is beyond the cut and was never looked at -- say so, do not report zeros.
+        self.cut = max(0, view.get("total", 0) - view.get("listed", 0))
         return [c["case_id"] for c in view.get("cases", []) if "archive" in c.get("missing", [])]
 
     def receipt(self, case_id: str, sha256: str, size: int, path: str) -> Any:
@@ -98,14 +102,17 @@ def main(argv: list[str] | None = None) -> int:
     done = pathlib.Path(a.done)
     if not done.is_dir():
         ap.error(f"--done {done} is not a folder")
-    out = report(Broker(a.broker, a.token), done, a.post)
+    broker = Broker(a.broker, a.token)
+    out = report(broker, done, a.post)
     verb = "reported" if a.post else "would report"
     print(f"{verb} {len(out['reported'])}; still syncing {len(out['syncing'])}; not on this master "
           f"{len(out['not_here'])}; corrupt {len(out['corrupt'])}; refused {len(out['refused'])}")
     for k in ("syncing", "corrupt", "refused"):
         for line in out[k]:
             print(f"  {k}: {line}")
-    return 1 if out["refused"] or out["corrupt"] else 0
+    if broker.cut:
+        print(f"the custody list was cut: {broker.cut} newer cases were not looked at", file=sys.stderr)
+    return 1 if out["refused"] or out["corrupt"] or broker.cut else 0
 
 
 if __name__ == "__main__":

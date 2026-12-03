@@ -26,7 +26,7 @@ sooner. Adding a machine needs no server-side change — only a URL and a token.
 ### One case, end to end
 
 A worker loops: lease → run → report → repeat. The wrinkle is that a case takes
-**hours** while a lease lasts **30 minutes**, so the client renews it from a
+**hours** while a lease lasts **15 minutes**, so the client renews it from a
 background thread while the CFD runs.
 
 ```mermaid

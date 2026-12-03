@@ -216,8 +216,10 @@ class CaseIn(BaseModel):
     city_cluster: str
     lcz: str | None = None
     spec: dict[str, Any] = Field(default_factory=dict)
-    priority: int = 100
-    max_attempts: int = 3
+    # Bounded: the column is 32-bit (a larger number was a bare 500), and a case
+    # with no attempts was quarantined by the first lease call without ever running.
+    priority: int = Field(default=100, ge=-2**31, le=2**31 - 1)
+    max_attempts: int = Field(default=3, ge=1, le=100)
     # Free key/value labels ("campaign": "v2-pilot"): filtered by later, shown
     # on the case. Re-posting a case rewrites them.
     labels: dict[str, str] | None = None
@@ -259,7 +261,8 @@ def _check_labels(labels: dict[str, str] | None) -> dict[str, str] | None:
 
 
 class LeaseIn(BaseModel):
-    worker_id: str
+    # Not empty: "" made a worker row that /v1/workers/{id}/... cannot reach.
+    worker_id: str = Field(min_length=1, max_length=200)
     count: int = Field(default=1, ge=1, le=64)
     lease_seconds: int = Field(default=3600, ge=60, le=MAX_LEASE_SECONDS)
     splits: list[str] | None = None
@@ -360,8 +363,8 @@ class FleetJobIn(BaseModel):
 
 class FleetIn(BaseModel):
     cluster: str
-    queued: int = Field(default=0, ge=0)
-    running: int = Field(default=0, ge=0)
+    queued: int = Field(default=0, ge=0, le=10**9)
+    running: int = Field(default=0, ge=0, le=10**9)
     detail: str | None = None
     jobs: list[FleetJobIn] | None = Field(default=None, max_length=500)
 
@@ -1246,7 +1249,8 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         # was recognised rather than merely what it can do.
         user = _session_principal(request)
         if user:
-            return {"scope": "read" if user["role"] != "admin" else "write",
+            # The same roles require_write_token lets through.
+            return {"scope": "write" if user["role"] in ("admin", "operator") else "read",
                     "auth": "session", "user": user["username"],
                     "role": user["role"]}
         machine = _machine_principal(request)
@@ -1910,9 +1914,19 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         if not target:
             raise HTTPException(404, f"no account named {username!r}")
         if caller["username"] == username:
+            # The login counter, reserved before the check as auth_login does: a
+            # stolen cookie otherwise guesses the password here with no limit.
+            key, now = _throttle_key(request, username), time.monotonic()
+            with _login_lock:
+                recent = [t for t in _login_failures.get(key, []) if now - t < LOGIN_FAIL_WINDOW]
+                if len(recent) >= LOGIN_FAIL_LIMIT:
+                    raise HTTPException(429, "too many wrong passwords; wait a few minutes")
+                _login_failures[key] = recent + [now]
             if not body.current_password or not _verify_password(
                     body.current_password, target["password_hash"]):
                 raise HTTPException(403, "current password is wrong")
+            with _login_lock:
+                _login_failures.pop(key, None)
         elif caller["role"] != "admin":
             raise HTTPException(403, "only an admin can reset another account's password")
         db.set_password(conn, username, _hash_password(body.new_password))
@@ -2427,7 +2441,11 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         """The canary: move ONE worker to a build, ahead of the fleet."""
         if body.build:
             _guard_target(body.build, worker_id=worker_id, force=body.force)
-        if not db.set_worker_target(conn, worker_id, body.build, by=user["username"]):
+        try:
+            found = db.set_worker_target(conn, worker_id, body.build, by=user["username"])
+        except ValueError as exc:  # a blocked build: the database refuses it
+            raise HTTPException(409, str(exc))
+        if not found:
             raise HTTPException(404, f"no worker named {worker_id!r}")
         return {"worker_id": worker_id, "target_build": body.build}
 
@@ -3490,7 +3508,8 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         if store is None:
             out["parts_store"] = {"enabled": False}
         else:
-            u = store.usage()
+            # The 60 s cached walk: usage() stats every stored object, per click.
+            u = store._usage_cached()
             out["parts_store"] = {"enabled": True, "objects": u.objects, "bytes": u.bytes,
                                   "incoming_bytes": u.incoming_bytes, "free_bytes": u.free_bytes,
                                   "reserve_bytes": u.reserve_bytes, "max_bytes": u.max_bytes,
