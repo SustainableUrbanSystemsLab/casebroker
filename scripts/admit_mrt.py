@@ -113,13 +113,16 @@ class Broker:
             return json.loads(r.read() or b"null")
 
     def cases(self, **params: str) -> list[dict[str, Any]]:
-        out, offset = [], 0
+        # By case id and `after`, never by offset: the default order is most recently touched
+        # first, and a lease or heartbeat between two pages moves a case past the offset unseen.
+        out, after = [], None
         while True:
-            q = "&".join(f"{k}={urllib.request.quote(str(v))}" for k, v in {**params, "limit": 200, "offset": offset}.items())
+            page_params = {**params, "limit": 200, "sort": "case_id", "direction": "asc", **({"after": after} if after else {})}
+            q = "&".join(f"{k}={urllib.request.quote(str(v))}" for k, v in page_params.items())
             page = self.call("GET", f"/v1/cases?{q}")
             out.extend(page["cases"])
-            offset += len(page["cases"])
-            if not page["cases"] or offset >= page["total"]:
+            after = page["next_after"]
+            if after is None:
                 return out
             time.sleep(1)                              # gently: this runs against production
 

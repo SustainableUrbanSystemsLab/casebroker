@@ -27,7 +27,8 @@ username and a password of at least 12 characters, and the account you create
 becomes the admin. That form then closes permanently — a second caller gets
 `409`, not another admin.
 
-Headless, or recovering a deployment nobody can log into:
+Headless, or recovering a deployment nobody can log into (name the database
+with `--db` or `CASEBROKER_DB`; a `.env` file is not searched):
 
 ```bash
 uv run casebroker account create --username ada --role admin
@@ -121,10 +122,10 @@ daily work, adds what the fleet needs, and removes nothing.
 
 Two things stay with `admin` on purpose. **Purging** (`DELETE /v1/cases`) takes
 the cases, their events and their footprints, and is the one campaign operation
-with nothing behind it. **Machine credentials** can write the campaign and
-outlive the account that issued them, so an operator who could mint one would be
-an admin with extra steps: revoking the person would not revoke what they left
-behind.
+with nothing behind it, so a machine credential cannot do it either: an operator
+can issue one, and would otherwise be an admin with extra steps. **Revoking** a
+machine credential or a read-only link also stays with `admin`; an operator adds
+what the fleet needs and removes nothing.
 
 `viewer` is what "let someone watch the campaign" should have meant all along:
 a read-only *env token* did the same job with a shared secret that nobody could
@@ -152,11 +153,9 @@ change cosmetic. Changing your *own* requires the current one — a session cook
 lifted from a logged-in laptop should not be enough to lock the owner out — and
 the endpoint re-issues yours, so you stay signed in where you did it.
 
-A **write bearer token** — a machine credential, or `CASEBROKER_WRITE_TOKENS` —
-can still purge. That is deliberate rather than an oversight: it always could,
-the documented `curl` below depends on it, and narrowing it would not make
-anything safer, since whoever holds the token can simply use it. What changed is
-that an operator *session* is not enough.
+An **environment write token** (`CASEBROKER_WRITE_TOKENS`) can still purge:
+only whoever deploys the broker holds one. A **machine credential** cannot
+(`403`), and neither can an operator session. Nodes never purge.
 
 **You cannot delete or demote the last admin.** There is no password-reset email
 and no recovery endpoint, so that operation would leave the deployment

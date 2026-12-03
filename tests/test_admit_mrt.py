@@ -53,3 +53,24 @@ def test_an_mrt_case_needs_its_surface_case_and_carries_its_weather_and_links():
 def test_a_surface_case_without_weather_cannot_seed_an_mrt_case():
     with pytest.raises(ValueError, match="weather"):
         admit.mrt_case(surf(1, weather=None), "mrt-v1")
+
+
+def test_a_case_touched_between_two_pages_is_still_read_once(monkeypatch):
+    # The broker's default order is most recently touched first; a heartbeat between
+    # two pages moves the last case to the front, past an offset.
+    from urllib.parse import parse_qs
+    rows = [{"case_id": f"c{i}"} for i in (3, 1, 4, 0, 2)]
+
+    def call(self, method, path, body=None):
+        q = {k: v[0] for k, v in parse_qs(path.partition("?")[2]).items()}
+        if q.get("sort") == "case_id":
+            left = sorted((r for r in rows if r["case_id"] > q.get("after", "")), key=lambda r: r["case_id"])
+            page = {"cases": left[:2], "next_after": left[1]["case_id"] if len(left) >= 2 else None}
+        else:
+            page = {"cases": rows[int(q["offset"]):int(q["offset"]) + 2]}
+        rows.insert(0, rows.pop())
+        return {**page, "total": len(rows)}
+
+    monkeypatch.setattr(admit.Broker, "call", call)
+    monkeypatch.setattr(admit.time, "sleep", lambda s: None)
+    assert [c["case_id"] for c in admit.Broker("https://broker.test", "t").cases(recipe="r")] == ["c0", "c1", "c2", "c3", "c4"]

@@ -107,6 +107,7 @@ class PartStore:
         self._failed: dict[str, str] = {}
         self._usage: Usage | None = None
         self._usage_at = 0.0
+        self._usage_walk = threading.Lock()
 
     # -- paths -----------------------------------------------------------------
 
@@ -176,9 +177,21 @@ class PartStore:
         complete() and remove() keep the stored count current between walks;
         shortcut: incoming_bytes is as of the last walk, so a burst of
         concurrent uploads can overshoot max_bytes by what arrives in 60 s."""
-        now = time.monotonic()
-        if self._usage is None or now - self._usage_at >= 60:
-            self._usage, self._usage_at = self.usage(), now
+        def stale():
+            return self._usage is None or time.monotonic() - self._usage_at >= 60
+
+        # One walk at a time: every chunk that arrived during a walk started its
+        # own (8 at once over 200k files: 19.5 s, against 0.8 s for one). The
+        # others answer from the old count; only the very first walk is waited for.
+        if stale() and self._usage_walk.acquire(blocking=self._usage is None):
+            try:
+                if stale():        # whoever was waited for may have just walked
+                    self._usage = self.usage()
+                    # Stamped after the walk: a walk longer than the cache's life
+                    # was stale the moment it ended, and the next chunk walked again.
+                    self._usage_at = time.monotonic()
+            finally:
+                self._usage_walk.release()
         return self._usage
 
     def _account(self, objects: int, bytes: int, incoming: int = 0) -> None:

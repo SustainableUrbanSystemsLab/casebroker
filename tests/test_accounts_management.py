@@ -758,10 +758,9 @@ def test_auth_state_publishes_the_roles_the_broker_accepts(fresh):
 
 
 def test_a_write_token_may_still_purge(tmp_path):
-    """The deliberate carve-out. A machine or env write token could always call
-    this, and narrowing it here would strand the documented curl in
-    operations.md without making anything safer -- the holder can simply use the
-    token. What changed is that an operator SESSION is not enough."""
+    """The deliberate carve-out: an ENVIRONMENT write token, which only whoever
+    deploys the broker holds. An operator session is not enough, and neither is
+    a machine token, which an operator can issue (tests/test_audit2_app.py)."""
     app = create_app(db_path=str(tmp_path / "purge.sqlite"), tokens=["shared-secret"])
     c = TestClient(app)
     hdr = {"Authorization": "Bearer shared-secret"}

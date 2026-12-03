@@ -191,3 +191,13 @@ def test_the_broker_stores_worker_strings_verbatim(broker):
     got = broker.get("/v1/status").json()
     clusters = [f["cluster"] for f in got.get("fleet", [])]
     assert payload in clusters, "stored verbatim, to be escaped at render time"
+
+
+def test_a_wind_field_file_s_header_is_escaped_before_it_becomes_markup():
+    """A .wfld opened from disk carries a JSON header nobody checked: its
+    height_m and spacing_m were free text written straight into innerHTML, so one
+    file dropped on an open case ran script in the admin's session."""
+    bad = [f"dashboard.html:{i}: ${{{expr}}}" for i, expr in _interpolations()
+           if re.fullmatch(r"h\.(height_m|spacing_m)", expr)]   # nx, ny are checked numbers
+    assert not bad, "\n".join(bad)
+

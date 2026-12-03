@@ -49,6 +49,11 @@ services:
         condition: service_healthy
     labels:
       com.centurylinklabs.watchtower.enable: "true"
+    # Every other knob in .env.example reaches the broker through this; the
+    # `environment:` entries below win over it. The plain form, because the
+    # optional one (`required: false`) is rejected by Compose older than 2.24
+    # and POSTGRES_PASSWORD above already needs a .env.
+    env_file: .env
     environment:
       # The password goes into a URL, so any of  @ : / ? # [ ] %  in it must be
       # percent-encoded here (python3 -c "import urllib.parse,sys;
@@ -64,6 +69,10 @@ services:
       # carry the same value(s) over or every worker gets 401 at cut-over.
       CASEBROKER_WRITE_TOKENS: ${CASEBROKER_WRITE_TOKENS:-}
       CASEBROKER_READ_TOKENS: ${CASEBROKER_READ_TOKENS:-}
+      # This file never forwarded the old spellings. Pinned empty so `env_file`
+      # cannot bring a forgotten token in .env back to life.
+      CASEBROKER_TOKENS: ""
+      CASEBROKER_READONLY_TOKENS: ""
       CASEBROKER_SETUP_TOKEN: ${CASEBROKER_SETUP_TOKEN:-}
       # Postgres on the server has no free-plan ceiling; this only labels the
       # dashboard's storage page.

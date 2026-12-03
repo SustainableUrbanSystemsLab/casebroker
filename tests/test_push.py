@@ -178,6 +178,7 @@ def test_admin_only_kinds_are_dropped_silently_for_everyone_else(app, admin):
     "https://user:pw@fcm.googleapis.com/fcm/send/" + "a" * 20,   # credentials in the URL
     "https://fcm.googleapis.com:8443/fcm/send/" + "a" * 20,      # another port on the host
     "https://push.apple.com/x" + "a" * 20,                       # the wildcard needs a label
+    "https://192.168.1.1\\x.notify.windows.com/admin/reboot",    # urllib3 ends the host at the backslash
 ])
 def test_an_endpoint_that_is_not_a_push_service_is_refused(app, endpoint):
     sub, _, _ = browser()

@@ -919,13 +919,18 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         Identical to the write gate except that an `operator` session is not
         enough: adding, leasing and completing cases is the daily work, while
         deleting them and their events and footprints is the one campaign
-        operation with nothing behind it. An admin, or a bearer write token,
-        still passes -- a machine token could always call this, and narrowing
-        that here would strand the documented `curl` in operations.md without
-        making anything safer, since the token holder can simply use it.
+        operation with nothing behind it. An admin passes, and so does an
+        environment write token, which only whoever deploys the broker holds. A
+        machine token does not: an operator can issue one, so accepting it
+        here would hand every operator the purge. Nodes never purge.
         """
-        if _may_write_as(request, ("admin",)):
+        if _may_write_as(request, ("admin",), machine=False):
             return
+        if _machine_principal(request):
+            raise HTTPException(
+                status_code=403,
+                detail="a machine credential cannot purge a campaign; that "
+                       "needs an admin login or an environment write token")
         user = _session_principal(request)
         if user:
             raise HTTPException(
@@ -939,9 +944,9 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
                        "but not change it")
         raise HTTPException(status_code=401, detail="log in, or send a valid bearer token")
 
-    def _may_write_as(request: Request, roles: tuple[str, ...]) -> bool:
-        """Shared by the write and purge gates, which differ ONLY in which
-        logged-in roles they accept.
+    def _may_write_as(request: Request, roles: tuple[str, ...], machine: bool = True) -> bool:
+        """Shared by the write and purge gates, which differ in which logged-in
+        roles they accept, and in whether a machine token passes (not for purge).
 
         The order matters and is the same in both: a session of a sufficient
         role, then a machine token, then an environment write token. A session
@@ -954,7 +959,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         user = _session_principal(request)
         if user and user["role"] in roles:
             return True
-        if _machine_principal(request):
+        if machine and _machine_principal(request):
             return True
         # Configuring ONLY readonly_tokens (no worker tokens at all) is a valid,
         # if unusual, deployment -- it must lock writes out entirely rather than
@@ -2317,12 +2322,13 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
 
         Refused for a build with no published file: every node would learn it
         should move and none of them could."""
+        # Every check, and the one write that can still refuse, before the write
+        # that cannot: a refused request leaves nothing of itself behind.
         if body.apply is not None:
             if body.apply not in db.APPLY_MODES:
                 raise HTTPException(422, f"apply must be one of {', '.join(db.APPLY_MODES)}")
             if body.apply == "now":
                 _admin_for(user, "switching nodes now (it gives the case in flight back)")
-            db.set_setting(conn, "target_apply", body.apply, by=user["username"])
         if "build" in body.model_fields_set:
             if body.build:
                 _guard_target(body.build, force=body.force)
@@ -2330,12 +2336,23 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
                 db.set_target(conn, body.build, by=user["username"])
             except ValueError as exc:  # a blocked build: the database refuses it
                 raise HTTPException(409, str(exc))
+        if body.apply is not None:
+            db.set_setting(conn, "target_apply", body.apply, by=user["username"])
         return _catalog()
 
     @app.put("/v1/releases/policy")
     def set_release_policy(body: PolicyIn, user=AdminAuth) -> dict[str, Any]:
-        # First, so a refusal leaves nothing of the request written: blocking the
-        # target answers 426 to every lease (db.set_blocked_builds checks and writes as one).
+        # Every check before the first write, so a refusal leaves nothing of the
+        # request written. Blocking the target answers 426 to every lease, and
+        # db.set_blocked_builds checks and writes as one, so it is the first write.
+        wanted = body.undeclared_recipes
+        if wanted is not None:
+            wanted = sorted({r.strip() for r in wanted})
+            if any(not r or len(r) > 128 for r in wanted):
+                raise HTTPException(422, "undeclared_recipes are recipe names, 1-128 characters each")
+        repo = (body.release_repo or "").strip()
+        if repo and not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
+            raise HTTPException(422, "release_repo is owner/name on GitHub, e.g. Eddy3D-Dev/Eddy3D")
         if body.blocked_builds is not None:
             try:
                 db.set_blocked_builds(conn, body.blocked_builds, by=user["username"])
@@ -2344,20 +2361,12 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
         if body.require_build is not None:
             db.set_setting(conn, "require_build", "1" if body.require_build else "0", by=user["username"])
         if "undeclared_recipes" in body.model_fields_set:
-            wanted = body.undeclared_recipes
-            if wanted is not None:
-                wanted = sorted({r.strip() for r in wanted})
-                if any(not r or len(r) > 128 for r in wanted):
-                    raise HTTPException(422, "undeclared_recipes are recipe names, 1-128 characters each")
             db.set_setting(conn, "undeclared_recipes", None if wanted is None else json.dumps(wanted),
                            by=user["username"])
         if body.small_node_cpus is not None:
             db.set_setting(conn, "small_node_cpus", str(body.small_node_cpus) if body.small_node_cpus else None,
                            by=user["username"])
         if body.release_repo is not None:
-            repo = body.release_repo.strip()
-            if repo and not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
-                raise HTTPException(422, "release_repo is owner/name on GitHub, e.g. Eddy3D-Dev/Eddy3D")
             db.set_setting(conn, "release_repo", repo or None, by=user["username"])
         return _catalog()
 
@@ -3140,14 +3149,14 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
                   height_m: float | None = None) -> Response:
         """One direction's field: the umag/1 container, uncompressed -- or, for a row
         stored before fields were kept that way, gzip-wrapped, which its first two
-        bytes (1f 8b) say. Without height_m, the one nearest 1.75 m. A finished
-        direction's field never changes, so it is served with a strong ETag and a
-        day of cache."""
+        bytes (1f 8b) say. Without height_m, the one nearest 1.75 m. A retried case
+        or a re-probe replaces a field, so the browser asks every time and the
+        strong ETag answers 304 when nothing changed."""
         row = db.case_field(conn, case_id, direction, height_m)
         if row is None:
             raise HTTPException(404, "no such field")
         etag = '"' + row["sha256"] + '"'
-        headers = {"ETag": etag, "Cache-Control": "private, max-age=86400",
+        headers = {"ETag": etag, "Cache-Control": "private, no-cache",
                    "X-Field-Height-M": repr(float(row["height_m"])),
                    "X-Field-Direction": row["direction"]}
         if _if_none_match(request.headers.get("if-none-match"), etag):

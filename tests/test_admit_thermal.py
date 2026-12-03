@@ -35,7 +35,7 @@ def test_within_an_lcz_a_city_is_not_repeated_until_every_city_has_had_a_turn():
 def test_a_site_with_a_thermal_case_is_not_proposed_again_and_the_order_is_stable():
     done = [wind(i, "LCZ2", f"c{i}") for i in range(4)]
     first = admit.pick_sites(done, 2, set())
-    again = admit.pick_sites(list(reversed(done)), 2, {first[0]["case_id"]})
+    again = admit.pick_sites(list(reversed(done)), 2, {admit.site(first[0])})
     assert first[1] in again and first[0] not in again
 
 
@@ -154,3 +154,36 @@ def test_the_priority_is_the_callers():
     station = {"key": "k", "url": "u", "distanceKm": 1.0}
     assert admit.thermal_case(wind(1, "LCZ1", "c"), station, None, "p")["priority"] == admit.PRIORITY
     assert admit.thermal_case(wind(1, "LCZ1", "c"), station, None, "p", priority=40)["priority"] == 40
+
+
+def test_a_case_touched_between_two_pages_is_still_read_once(monkeypatch):
+    # The broker's default order is most recently touched first; a heartbeat between
+    # two pages moves the last case to the front, past an offset.
+    from urllib.parse import parse_qs
+    rows = [{"case_id": f"c{i}"} for i in (3, 1, 4, 0, 2)]
+
+    def call(self, method, path, body=None):
+        q = {k: v[0] for k, v in parse_qs(path.partition("?")[2]).items()}
+        if q.get("sort") == "case_id":
+            left = sorted((r for r in rows if r["case_id"] > q.get("after", "")), key=lambda r: r["case_id"])
+            page = {"cases": left[:2], "next_after": left[1]["case_id"] if len(left) >= 2 else None}
+        else:
+            page = {"cases": rows[int(q["offset"]):int(q["offset"]) + 2]}
+        rows.insert(0, rows.pop())
+        return {**page, "total": len(rows)}
+
+    monkeypatch.setattr(admit.Broker, "call", call)
+    monkeypatch.setattr(admit.time, "sleep", lambda s: None)
+    assert [c["case_id"] for c in admit.Broker("https://broker.test", "t").cases(recipe="r")] == ["c0", "c1", "c2", "c3", "c4"]
+
+
+def test_a_site_whose_thermal_case_links_its_older_wind_case_is_not_proposed_again(monkeypatch):
+    # Posting it again adds nothing, and the broker replaces the labels of the case it already holds.
+    spot = {"lat": 38.91964, "lon": 121.64291}
+    held = [{"case_id": "v2-old", "recipe": "cyl-1008/of12-v4", "state": "done", "city_cluster": "c", "spec": dict(spot)},
+            {"case_id": "v2-new", "recipe": "cyl-1008/of12-v6", "state": "done", "city_cluster": "c", "spec": dict(spot)},
+            {"case_id": "t1", "recipe": admit.RECIPE, "state": "done", "spec": {**spot, "wind_case": "v2-old"}}]
+    monkeypatch.setattr(admit, "e3d_find", lambda e3d: lambda lat, lon: [
+        {"key": "k", "url": "u", "dataset": "TMYx", "distanceKm": 1.0}])
+    assert run_main(monkeypatch, held) == 0
+    assert FakeBroker.posted == []

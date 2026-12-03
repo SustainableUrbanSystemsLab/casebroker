@@ -13,6 +13,11 @@ services:
   broker:
     build: .
     restart: unless-stopped
+    # Every other knob in .env.example reaches the broker through this; the
+    # `environment:` entries below win over it. The plain form, because the
+    # optional one (`required: false`) is rejected by Compose older than 2.24
+    # and BROKER_DOMAIN below already needs a .env.
+    env_file: .env
     environment:
       # Unlike the old Render deployment, ./data is a real bind mount, so SQLite here
       # genuinely persists -- this is the self-hosted-VM path. For a managed
@@ -25,8 +30,8 @@ services:
       CASEBROKER_WRITE_TOKENS: ${CASEBROKER_WRITE_TOKENS:-}
       CASEBROKER_READ_TOKENS: ${CASEBROKER_READ_TOKENS:-}
       # The DEPRECATED spellings are forwarded too, and dropping them here would
-      # be a fail-open. There is no `env_file:` on this service, so a variable
-      # reaches the container only by being named in this block -- and every
+      # be a fail-open. Before this service had an `env_file:`, a variable
+      # reached the container only by being named in this block -- and every
       # deployment that predates the rename has CASEBROKER_TOKENS in its .env,
       # because it is the only name the old compose would accept. Without these
       # two lines, `docker compose up -d` after pulling this change restarts the

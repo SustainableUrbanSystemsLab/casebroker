@@ -3880,7 +3880,7 @@
         <div class="wf-plot"><canvas></canvas><div class="wf-tip"></div>${d.mag ? "" : `<div class="wf-empty" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;">${d.err ? `${esc(d.err)} <button class="subtle wf-retry" type="button">retry</button>` : `loading ${esc(d.case)}…`}</div>`}</div>
         <div class="wf-side">
           <div class="wf-legend"></div>
-          <div>${h.height_m} m above grade · ${h.nx}×${h.ny} points at ${h.spacing_m} m ·
+          <div>${esc(h.height_m)} m above grade · ${esc(h.nx)}×${esc(h.ny)} points at ${esc(h.spacing_m)} m ·
                north up, the 1008 m sampled core</div>
           <div>U<sub>ref</sub> ${d.u_ref ? `${d.u_ref.toFixed(2)} m/s` : "—"}
                <span style="color:var(--text-muted)">(inlet ${esc(d.uref ?? "?")} m/s at ${esc(d.zref ?? "?")} m, z₀ ${esc(d.z0 ?? "?")} m)</span></div>
@@ -3916,7 +3916,7 @@
             return miss ? `<div style="color:var(--warn)" title="${esc((h.missing || []).join(", "))}">
               ${miss} of ${dirs.length} directions have no sample (blank)</div>` : "";
           })()}
-          <div class="wf-note">OpenFOAM's cellPoint values on a surface ${h.height_m} m above the terrain,
+          <div class="wf-note">OpenFOAM's cellPoint values on a surface ${esc(h.height_m)} m above the terrain,
             read onto the grid inside the surface's own triangles — what ParaView draws for the same slice.
             ${h.source === "broker" ? "Exact values, as the node read them; the picture is on one scale for every direction." : ""}
             &larr; &rarr; change direction.</div>
@@ -8166,18 +8166,12 @@
     }));
   }
 
-  // The node's own grammar starts every progress line with its phase word.
-  function progressPhase(line) {
-    const w = String(line || "").trim().split(" ")[0].toLowerCase();
-    return w === "mesh" ? "meshing" : w === "solve" ? "solving" : null;
-  }
-
   let fleetSeen = null;       // worker_id -> {case, phase}; null = no baseline yet
   function checkStarts(st) {
     if (!$("notifyDone").checked || !notifySupported() || Notification.permission !== "granted") { fleetSeen = null; return; }
     const want = browserEvents();
     const now = new Map((st.workers || []).filter((w) => w.current_case)
-      .map((w) => [w.worker_id, { c: w.current_case, p: progressPhase(w.current_progress) }]));
+      .map((w) => [w.worker_id, { c: w.current_case, p: { mesh: "meshing", solve: "solving" }[progressPhase(w.current_progress)] || null }]));
     if (fleetSeen === null) { fleetSeen = now; return; }      // baseline: announce only what changes from here
     const items = [];
     for (const [worker, cur] of now) {
@@ -8907,6 +8901,7 @@
   }
 
   let lastReleasesText = "";
+  let relFormKey = null;      // the policy the form last showed; see renderReleases
   // Whether the catalog has EVER been drawn. Not `lastReleases`: a failed fetch
   // resets that to null while the previous drawing stays on screen, and a
   // placeholder keyed on it would flash over that drawing every minute.
@@ -8953,12 +8948,18 @@
     const r = lastReleases;
     if (!r || !$("relTarget")) return;
     const names = [...new Set((r.releases || []).map((x) => x.build))];
-    $("relTarget").innerHTML = `<option value="">${names.length ? "(none — nodes stay where they are)"
-                                                                 : "(no build registered yet — see below)"}</option>`
-      + names.map((b) => `<option value="${esc(b)}"${b === r.target_build ? " selected" : ""}>${esc(b)}</option>`).join("");
-    $("relApply").value = r.target_apply || "case";
-    $("relRequire").checked = !!r.require_build;
-    $("relBlocked").value = (r.blocked_builds || []).join(", ");
+    // Only when the POLICY changed: this runs every minute, and rewriting the form
+    // put an unsaved choice back to the old one just before Save was pressed.
+    const key = JSON.stringify([names, r.target_build, r.target_apply, r.require_build, r.blocked_builds]);
+    if (key !== relFormKey) {
+      $("relTarget").innerHTML = `<option value="">${names.length ? "(none — nodes stay where they are)"
+                                                                   : "(no build registered yet — see below)"}</option>`
+        + names.map((b) => `<option value="${esc(b)}"${b === r.target_build ? " selected" : ""}>${esc(b)}</option>`).join("");
+      $("relApply").value = r.target_apply || "case";
+      $("relRequire").checked = !!r.require_build;
+      $("relBlocked").value = (r.blocked_builds || []).join(", ");
+      relFormKey = key;
+    }
     if (document.activeElement !== $("relUndeclared")) {
       const u = r.undeclared_recipes;
       $("relUndeclared").value = u == null ? "" : (u.length ? u.join(", ") : "none");

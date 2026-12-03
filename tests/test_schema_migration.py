@@ -58,9 +58,8 @@ def test_the_ddl_parser_agrees_with_what_sqlite_actually_creates(tmp_path):
 
 
 def test_the_two_schema_constants_have_not_drifted(tmp_path):
-    """SCHEMA and PG_SCHEMA are two hand-maintained copies of one design. A
-    column added to one and forgotten in the other is a bug that only shows up
-    on whichever engine production happens to run."""
+    """PG_SCHEMA is derived from SCHEMA. A rewrite rule that eats a column is a
+    bug that only shows up on whichever engine production happens to run."""
     sqlite_tables = db.parse_schema_columns(db.SCHEMA)
     pg_tables = db.parse_schema_columns(db.PG_SCHEMA)
     assert set(sqlite_tables) == set(pg_tables)

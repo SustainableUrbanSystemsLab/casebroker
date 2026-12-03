@@ -195,4 +195,11 @@ jobs:
           docker build --build-arg CASEBROKER_COMMIT="${{ github.sha }}" \
             -t "$image:latest" -t "$image:sha-${{ github.sha }}" .
           docker push "$image:sha-${{ github.sha }}"
-          docker push "$image:latest"
+          # Two pushes a minute apart can finish out of order, and Watchtower
+          # runs whatever :latest is: only main's tip may move it.
+          git fetch -q origin main
+          if [ "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" ]; then
+            docker push "$image:latest"
+          else
+            echo "not main's tip; :latest left alone"
+          fi

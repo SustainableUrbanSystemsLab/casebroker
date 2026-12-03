@@ -91,7 +91,9 @@ def cmd_new(args) -> int:
 
 def cmd_check(args) -> int:
     """Ask the broker what a token can do, and optionally assert it."""
-    token = _resolve_token(args.token, args.expect or "write")
+    # `--expect none` has no variable of its own: it asks "is this token dead?",
+    # so the token to try is the write one, not no token at all.
+    token = _resolve_token(args.token, args.expect if args.expect in SCOPE_ENV else "write")
     try:
         got = _get(args.broker, "/v1/whoami", token)
     except urllib.error.URLError as e:
@@ -392,7 +394,7 @@ def _check_dsn(dsn):
 
 
 def _account_db(args):
-    """Open the campaign database the same way `doctor` finds it."""
+    """Open the campaign database named by --db or the environment."""
     from . import db
     dsn = args.db
     if not dsn:
@@ -410,14 +412,12 @@ def _account_db(args):
                 print("using $%s: %s" % (env, _redact(dsn)), file=sys.stderr)
                 break
     if not dsn:
-        candidates = _dsn_candidates(None)
-        if not candidates:
-            print("no database given and none found in " +
-                  ", ".join("$" + e for e in DSN_ENV) +
-                  "\n  -> pass --db <path-or-dsn>", file=sys.stderr)
-            return None
-        origin, dsn = candidates[0]
-        print("using %s: %s" % (origin, _redact(dsn)), file=sys.stderr)
+        # No file search here, unlike `doctor`: these commands WRITE, and the
+        # first DSN lying in a .env nearby may be a stale or foreign database.
+        print("no database given and none found in " +
+              ", ".join("$" + e for e in DSN_ENV) +
+              "\n  -> pass --db <path-or-dsn>", file=sys.stderr)
+        return None
     return db.connect(dsn)
 
 
@@ -1318,7 +1318,7 @@ def main(argv: list[str] | None = None) -> int:
 
     def _account_common(p, *, role_default=None):
         p.add_argument("--db", default=None,
-                       help="database path or DSN (default: discovered, like doctor)")
+                       help="database path or DSN (default: $CASEBROKER_DB)")
         p.add_argument("--username", required=True)
         if role_default is not None:
             p.add_argument("--role", choices=db_roles(), default=role_default)
@@ -1480,7 +1480,7 @@ def main(argv: list[str] | None = None) -> int:
 
     idb = sub.add_parser("init-db", help="create or update the schema without starting the service")
     idb.add_argument("--db", default=None,
-                     help="database path or DSN (default: discovered, like doctor)")
+                     help="database path or DSN (default: $CASEBROKER_DB)")
     idb.set_defaults(func=cmd_initdb)
 
     args = ap.parse_args(argv)

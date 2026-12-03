@@ -294,6 +294,10 @@ def check_endpoint(endpoint: str) -> str | None:
     if u.username or u.password or port not in (None, 443) or not u.hostname:
         return "not a push endpoint"
     host = u.hostname.lower().rstrip(".")
+    # urlsplit keeps a backslash in the host and urllib3 ends the host at it, so
+    # "https://10.0.0.1\x.notify.windows.com/" passed here and was sent to 10.0.0.1.
+    if not re.fullmatch(r"[a-z0-9.-]+", host):
+        return "not a push endpoint"
     if not _host_allowed(host):
         return (f"{host} is not a push service this broker sends to (FCM, Mozilla, Apple, WNS; "
                 "CASEBROKER_PUSH_HOSTS adds more)")

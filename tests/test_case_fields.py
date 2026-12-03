@@ -183,6 +183,7 @@ def test_the_field_is_served_uncompressed_over_http(client):
     assert got.headers["content-type"].startswith("application/octet-stream")
     assert "content-encoding" not in got.headers, "float32 is not worth gzipping on the way out either"
     assert got.headers["x-field-height-m"] == "1.75"
+    assert got.headers["cache-control"] == "private, no-cache", "a field can be replaced, so the browser must ask"
     raw = got.content
     hlen = struct.unpack("<I", raw[8:12])[0]
     vals = struct.unpack("<6f", raw[12 + hlen:])

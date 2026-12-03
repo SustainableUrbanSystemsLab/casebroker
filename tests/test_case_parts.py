@@ -70,8 +70,11 @@ def test_a_new_mesh_drops_every_part_of_the_old_one(conn):
     lease = db.lease(conn, "w")[0]
     _ship(conn, lease, "mesh", MESH)
     _ship(conn, lease, "case_000", "c0" * 32)
+    conn.execute("INSERT INTO case_fields (case_id, direction, height_m, nx, ny, x0, y0, spacing_m,"
+                 " sha256, bytes, blob, reported_at) VALUES (?,'case_000',1.75,1,1,0,0,1,'s',4,x'00',0)", (CASE,))
     assert _ship(conn, lease, "mesh", OTHER_MESH) == "ok"
     assert [(p["part"], p["sha256"]) for p in db.case_parts(conn, CASE)] == [("mesh", OTHER_MESH)]
+    assert conn.execute("SELECT COUNT(*) n FROM case_fields").fetchone()["n"] == 0, "the old mesh's field"
     events = [r["event"] for r in conn.execute("SELECT event FROM events WHERE case_id=?", (CASE,))]
     assert "parts_reset" in events
 

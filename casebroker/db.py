@@ -528,468 +528,17 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 );
 """
 
-# Same schema, Postgres-flavoured: no PRAGMAs (meaningless there), and the
-# events table's autoincrement id is a SERIAL rather than SQLite's
-# INTEGER PRIMARY KEY AUTOINCREMENT. Everything else -- types, IF NOT EXISTS,
-# indexes, the ON CONFLICT syntax used elsewhere -- is valid, identical DDL/DML
-# on both engines.
-PG_SCHEMA = """
-CREATE TABLE IF NOT EXISTS cases (
-    case_id        TEXT PRIMARY KEY,
-    spec           TEXT NOT NULL,
-    recipe         TEXT NOT NULL,
-    city_cluster   TEXT NOT NULL,
-    lcz            TEXT,
-    split          TEXT NOT NULL,
-    state          TEXT NOT NULL DEFAULT 'pending',
-    priority       INTEGER NOT NULL DEFAULT 100,
-    attempts       INTEGER NOT NULL DEFAULT 0,
-    max_attempts   INTEGER NOT NULL DEFAULT 3,
-    lease_id       TEXT,
-    lease_worker   TEXT,
-    lease_expires  INTEGER,
-    -- When the CURRENT lease was handed out. Deliberately not touched by
-    -- heartbeat, which is what makes it an age rather than a liveness signal:
-    -- lease_expires only ever says "someone said they were alive recently", and
-    -- a worker wedged mid-solve says that forever.
-    leased_at      INTEGER,
-    last_error     TEXT,
-    result_uri     TEXT,
-    result_sha256  TEXT,
-    -- BIGINT, not INTEGER: Postgres INTEGER is 32 bits, and a wind case's archive
-    -- passes 2.1 GB. Every such /v1/complete then died with "integer out of
-    -- range" -- an unhandled 500 the worker could only report as "HTTP 500",
-    -- for work that had FINISHED -- three times, and the case was quarantined.
-    -- SQLite's INTEGER is 64 bits, so the suite never saw it.
-    result_bytes   BIGINT,
-    metrics        TEXT,
-    -- What the node REPORTED while it worked, one JSON object keyed by kind
-    -- ("site", "mesh", "solve"): see post_telemetry. Kept through complete,
-    -- fail and release, because it describes what happened; NULL = nothing
-    -- reported, including every case from before it existed.
-    telemetry      TEXT,
-    created_at     INTEGER NOT NULL,
-    updated_at     INTEGER NOT NULL,
-    -- How many cells this site's mesh had, from the node's `mesh` telemetry
-    -- (total_cells). Unlike `telemetry` it is NOT cleared when a new attempt
-    -- starts over: it describes the site, and is what lets lease() keep a case
-    -- from a node too small to hold its mesh (the memory gate).
-    mesh_cells     BIGINT,
-    -- A case this one is built on and waits for (docs/mrt.md); see the SQLite schema.
-    needs_case     TEXT
-);
-
-CREATE INDEX IF NOT EXISTS idx_cases_claim ON cases(state, priority, case_id);
-CREATE INDEX IF NOT EXISTS idx_cases_lease ON cases(lease_id);
--- What a worker is holding right now. Without it the dashboard's
--- "working on" lookup scans every case once per worker.
-CREATE INDEX IF NOT EXISTS idx_cases_lease_worker ON cases(lease_worker, state);
-CREATE INDEX IF NOT EXISTS idx_cases_split ON cases(split, state);
--- Free key/value labels a case is posted with ("campaign": "v2-pilot",
--- "batch": "2026-09-21"): what a browser filters by later, and what the fixed
--- columns (recipe, split, city, LCZ) could not foresee. One row per key;
--- re-posting a case rewrites its labels.
-CREATE TABLE IF NOT EXISTS case_labels (
-    case_id TEXT NOT NULL,
-    key     TEXT NOT NULL,
-    value   TEXT NOT NULL,
-    PRIMARY KEY (case_id, key)
-);
-CREATE INDEX IF NOT EXISTS idx_case_labels_kv ON case_labels(key, value, case_id);
--- The dashboard's case list orders by updated_at DESC, and without this the
--- plan is "SCAN cases" plus a temp B-tree: a full sort of the whole table for
--- every page, on a timer, for every open dashboard. That is not merely slow --
--- list_cases holds _LOCK while it runs, so the sort stalls every worker's lease
--- and heartbeat behind it. Measured at 50,000 cases: 8 ms for the first page and
--- 155 ms for a deep one, against roughly 0.05 ms with the index.
-CREATE INDEX IF NOT EXISTS idx_cases_updated ON cases(updated_at DESC);
-
-CREATE TABLE IF NOT EXISTS workers (
-    worker_id    TEXT PRIMARY KEY,
-    host         TEXT,
-    cluster      TEXT,
-    first_seen   INTEGER NOT NULL,
-    last_seen    INTEGER NOT NULL,
-    cases_done   INTEGER NOT NULL DEFAULT 0,
-    cases_failed INTEGER NOT NULL DEFAULT 0,
-    -- WHICH CODE this worker is. A campaign runs for months and its nodes are
-    -- updated while it runs; the product version is the same for every push, so
-    -- `build` (version+commit) is the only thing that tells two nodes apart.
-    -- NULL = a worker from before builds were declared.
-    build        TEXT,
-    version      TEXT,
-    platform     TEXT,
-    -- JSON list of the exact recipes it can produce; NULL = never declared.
-    recipes      TEXT,
-    -- Drain is "no NEW work": the case in flight finishes, and the worker may
-    -- still resume its OWN case after a restart. The operator's handle for any
-    -- maintenance, not only an update.
-    drain        INTEGER NOT NULL DEFAULT 0,
-    drain_reason TEXT,
-    -- A per-worker target overrides the fleet's: how ONE node is moved to a new
-    -- build first, watched, and only then followed by the rest.
-    target_build TEXT,
-    -- "<build>: <why>" when this node tried a build, could not start it, and
-    -- went back to the one before. Cleared when it reaches its target.
-    update_failed TEXT,
-    -- What the node last SAID about moving to its target ("the broker wants
-    -- build X and has no file registered for win-x64", "installed and verified;
-    -- switching after the case"), and when. Cleared once it is there.
-    update_state     TEXT,
-    update_state_at  INTEGER,
-    -- When it last asked /v1/node/release. A node that never asks cannot update
-    -- itself whatever the target says: a Python worker, or an E3D.exe from
-    -- before releases existed.
-    release_asked_at INTEGER,
-    -- When the canary target was set, so "behind for six hours" can be said.
-    target_set_at    INTEGER,
-    -- The build before the last change, when it changed, and how many times in
-    -- a row the change undid the previous one: two clients sharing a worker_id
-    -- show up as the build flipping back and forth on every poll.
-    prev_build       TEXT,
-    build_changed_at INTEGER,
-    build_flips      INTEGER,
-    id_conflict      TEXT,
-    id_conflict_at   INTEGER,
-    -- What the node says it can do (JSON list: continue_from_broker, handoff,
-    -- heartbeat_stage, ...) and the machine it runs on: the cores it gives a case
-    -- and the memory it has. Declared with every lease; NULL = never said.
-    features         TEXT,
-    cpus             INTEGER,
-    mem_gb           REAL,
-    -- Why the node will not take a case, in its own words (a full disk, an engine
-    -- that is not running), and since when. Said with its release asks, which it
-    -- goes on making while it waits; cleared when it says nothing, and by its next
-    -- lease. A node that refused on its own side used to look like one that died.
-    unfit            TEXT,
-    unfit_since      INTEGER,
-    -- How busy the whole machine is (percent of every core, its solve and anything else
-    -- on it -- a lab workstation in use, a node shared with another job), and when the
-    -- node measured it. Said with its release asks; NULL from a node that does not.
-    cpu_pct          REAL,
-    cpu_at           INTEGER
-);
--- What a SCHEDULER holds that has not reached the broker yet. A worker queued in
--- SLURM has never contacted this service -- it does not exist here until its
--- first lease -- so "5,000 pending, 0 leased" is accurate and still tells an
--- operator nothing about whether anything is coming. This table is the missing
--- half: a snapshot somebody with squeue access pushes in. It is deliberately
--- REPORTED rather than inferred, and always read back with its age, because a
--- stale snapshot presented as live is worse than no snapshot at all.
-CREATE TABLE IF NOT EXISTS fleet (
-    cluster      TEXT PRIMARY KEY,
-    queued       INTEGER NOT NULL DEFAULT 0,
-    running      INTEGER NOT NULL DEFAULT 0,
-    detail       TEXT,
-    reported_at  INTEGER NOT NULL,
-    -- The jobs themselves, as JSON [{id, state, reason, submitted_at, start_at}]:
-    -- what the Worker Fleet table lists for a job that has not started, so it has
-    -- not yet called the broker and has no worker row. NULL from a reporter that
-    -- sends counts only.
-    jobs         TEXT
-);
-
--- What a case will be meshed from -- GlobalBuildingAtlas footprints and heights,
--- GEDTM30 relief, Meta/WRI canopy -- cached as one GeoJSON blob. The three
--- queries cost seconds against object storage and cannot change for pinned
--- sources, so they are paid once per case rather than on every dashboard open.
-CREATE TABLE IF NOT EXISTS footprints (
-    case_id     TEXT PRIMARY KEY,
-    geojson     TEXT NOT NULL,
-    n           INTEGER NOT NULL DEFAULT 0,
-    fetched_at  INTEGER NOT NULL
-);
-
-
-CREATE TABLE IF NOT EXISTS events (
-    id        SERIAL PRIMARY KEY,
-    ts        INTEGER NOT NULL,
-    case_id   TEXT,
-    worker_id TEXT,
-    event     TEXT NOT NULL,
-    detail    TEXT,
-    -- The stage a progress line belongs to, as the node that wrote it said
-    -- (heartbeat `stage`); NULL when it did not, and stages.stage_of(detail)
-    -- reads it off the text instead.
-    stage     TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_events_case ON events(case_id, id);
-CREATE INDEX IF NOT EXISTS idx_events_ts ON events(event, ts);
-
--- Two kinds of principal, deliberately not one table with a flag.
---
--- A HUMAN is interactive: they log in with a password and get a session, which
--- expires. A MACHINE is not: an unattended worker cannot type a password, so it
--- carries a long-lived token. The old design gave both the same shared secret
--- out of an environment variable, which meant no way to tell which machine had
--- used it, and no way to revoke one machine without rotating every machine.
-CREATE TABLE IF NOT EXISTS users (
-    id            SERIAL PRIMARY KEY,
-    username      TEXT UNIQUE NOT NULL,
-    -- scrypt, salted per user; see auth.hash_password. Never the password.
-    password_hash TEXT NOT NULL,
-    role          TEXT NOT NULL DEFAULT 'admin',
-    created_at    INTEGER NOT NULL,
-    last_login_at INTEGER
-);
-
--- Server-side sessions rather than signed cookies carrying claims: logging a
--- user out, or revoking everything after a laptop is lost, has to be a DELETE
--- that takes effect immediately, not a wait for a signature to expire.
--- Only the HASH is stored, so a database dump does not hand over live sessions.
-CREATE TABLE IF NOT EXISTS sessions (
-    token_hash TEXT PRIMARY KEY,
-    user_id    INTEGER NOT NULL,
-    created_at INTEGER NOT NULL,
-    expires_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
-
--- One row per MACHINE. `name` is the worker id, so the dashboard can say which
--- box last used a credential and when -- and revoking one is an UPDATE here
--- rather than an environment-variable edit plus a redeploy.
--- Stored hashed for the same reason as sessions.
-CREATE TABLE IF NOT EXISTS worker_tokens (
-    id           SERIAL PRIMARY KEY,
-    name         TEXT UNIQUE NOT NULL,
-    token_hash   TEXT UNIQUE NOT NULL,
-    created_by   TEXT,
-    created_at   INTEGER NOT NULL,
-    last_seen_at INTEGER,
-    revoked_at   INTEGER
-);
-CREATE INDEX IF NOT EXISTS idx_worker_tokens_hash ON worker_tokens(token_hash);
-
--- A link someone can be sent to look at the campaign and change nothing: one row
--- per link an admin made, so "who holds one, did they open it, take it back" can
--- all be answered. The link carries a random token and only its SHA-256 is kept
--- here, for the reason sessions and machine tokens are hashed -- a dump of this
--- table must not hand over a working link. `expires_at` NULL means until revoked.
--- A revoked or expired row stays for a month, so the list can say what became of
--- it, and is then swept.
-CREATE TABLE IF NOT EXISTS share_links (
-    id           SERIAL PRIMARY KEY,
-    token_hash   TEXT UNIQUE NOT NULL,
-    label        TEXT NOT NULL,
-    created_by   TEXT,
-    created_at   INTEGER NOT NULL,
-    expires_at   INTEGER,
-    last_used_at INTEGER,
-    opened       INTEGER NOT NULL DEFAULT 0,
-    revoked_at   INTEGER,
-    revoked_by   TEXT
-);
-
--- A machine asking to join. The node generates its OWN token and sends only the
--- SHA-256, so approving a request promotes a hash into worker_tokens and the raw
--- credential never exists on the broker at all -- not in this table, not for the
--- seconds between "approve" and the node's next poll. The textbook device flow
--- has the server mint the token, which means holding it readable until it is
--- collected; that would be the one place in this database a live credential
--- could be read back out.
-CREATE TABLE IF NOT EXISTS pairings (
-    id           SERIAL PRIMARY KEY,
-    user_code    TEXT UNIQUE NOT NULL,
-    name         TEXT NOT NULL,
-    token_hash   TEXT NOT NULL,
-    host         TEXT,
-    platform     TEXT,
-    requested_ip TEXT,
-    status       TEXT NOT NULL DEFAULT 'pending',
-    created_at   INTEGER NOT NULL,
-    expires_at   INTEGER NOT NULL,
-    resolved_by  TEXT,
-    resolved_at  INTEGER
-);
-CREATE INDEX IF NOT EXISTS idx_pairings_status ON pairings(status, expires_at);
-
--- What schema revision this database is at. Written by apply_schema on every
--- connect; read by `casebroker doctor`. Nothing branches on it -- the column
--- reconciler makes the schema self-healing without a version to compare -- but
--- "which revision is production actually at" was previously unanswerable.
-CREATE TABLE IF NOT EXISTS schema_meta (
-    key   TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);
-
--- Fleet-wide switches an operator sets while a campaign runs: which build the
--- nodes should be on, how eagerly they move to it, and which builds are refused.
-CREATE TABLE IF NOT EXISTS settings (
-    key        TEXT PRIMARY KEY,
-    value      TEXT NOT NULL,
-    updated_at INTEGER NOT NULL,
-    updated_by TEXT
-);
-
--- The builds an operator has PUBLISHED to the nodes' release share, one row per
--- platform, with the hash a node verifies before it runs a byte of it. The
--- broker never serves the file: it says WHICH build and WHAT it must hash to.
-CREATE TABLE IF NOT EXISTS releases (
-    build     TEXT NOT NULL,
-    platform  TEXT NOT NULL,
-    file      TEXT NOT NULL,
-    sha256    TEXT NOT NULL,
-    notes     TEXT,
-    added_at  INTEGER NOT NULL,
-    added_by  TEXT,
-    PRIMARY KEY (build, platform)
-);
-
--- What each build has DONE, which is what decides whether a canary is promoted.
-CREATE TABLE IF NOT EXISTS build_stats (
-    build       TEXT PRIMARY KEY,
-    done        INTEGER NOT NULL DEFAULT 0,
-    failed      INTEGER NOT NULL DEFAULT 0,
-    unconverged INTEGER NOT NULL DEFAULT 0,
-    -- Summed wall time of the done cases, so a mean per build can be compared
-    -- with the build before it. BIGINT: the 2 GiB lesson of result_bytes.
-    wall_seconds BIGINT,
-    first_seen  INTEGER NOT NULL,
-    last_seen   INTEGER NOT NULL
-);
--- What a node has already shipped of a case: the mesh once meshing passed, each
--- direction as it finished (Eddy3D CaseParts). A node that takes the case over
--- continues from the broker's copy of THIS mesh (case_blobs) and solves only the
--- directions not listed here. A direction is valid only with
--- the mesh it was solved on, so every row carries that mesh's sha256, and a new
--- mesh for the case deletes the rows of the old one (report_part).
-CREATE TABLE IF NOT EXISTS case_parts (
-    case_id     TEXT NOT NULL,
-    part        TEXT NOT NULL,
-    archive     TEXT NOT NULL,
-    sha256      TEXT NOT NULL,
-    bytes       BIGINT,
-    mesh_sha256 TEXT,
-    -- A direction's convergence entry (JSON), as the node's gate writes it.
-    verdict     TEXT,
-    worker_id   TEXT,
-    reported_at INTEGER NOT NULL,
-    PRIMARY KEY (case_id, part)
-);
-
--- The pedestrian wind field itself, per finished direction: |U| at height_m above
--- grade on the case's regular grid (the 2 m lattice over the 1008 m core), as the
--- node read it off OpenFOAM's own surface sample. One self-describing gzip blob
--- per row (umag/1: b"UMAG" | u32 version | u32 header length | header JSON |
--- float32 LE nx*ny, NaN where there was no fluid), about a megabyte each. The
--- broker used to hold POINTERS only, because its database was 500 MB; it now
--- holds the campaign's published field (Patrick, 2026-09-28), so a case's answer
--- can be read without opening its archive, and a lost master costs no field.
-CREATE TABLE IF NOT EXISTS case_fields (
-    case_id     TEXT NOT NULL,
-    direction   TEXT NOT NULL,
-    height_m    REAL NOT NULL,
-    deg         REAL,
-    nx          INTEGER NOT NULL,
-    ny          INTEGER NOT NULL,
-    x0          REAL NOT NULL,
-    y0          REAL NOT NULL,
-    spacing_m   REAL NOT NULL,
-    -- Share of the grid with a value (outside buildings, mesh present).
-    coverage    REAL,
-    -- The inlet log law at height_m: the denominator of U/U_ref.
-    u_ref       REAL,
-    -- The 99.9th percentile of |U|: the top of a colour scale a viewer shares
-    -- across a case's directions without reading every field first.
-    umag_p999   REAL,
-    -- Where the float32 values start in the stored container (12 + header
-    -- length): a cell or a band of rows is then substr() of the blob, read in
-    -- place. NULL for a row stored gzip-wrapped (before 2026-10-06), which has to
-    -- be read whole.
-    data_offset INTEGER,
-    -- The field summarised over its finite cells (casebroker/umag.py, `stats`),
-    -- computed by the broker when the field is stored, for GET /v1/fields to
-    -- filter and sort on. U/U_ref is each of them over u_ref. NULL until computed
-    -- (POST /v1/fields/stats fills rows stored before the columns existed).
-    n_valid     INTEGER,
-    umag_mean   REAL,
-    umag_min    REAL,
-    umag_p05    REAL,
-    umag_p25    REAL,
-    umag_p50    REAL,
-    umag_p75    REAL,
-    umag_p95    REAL,
-    umag_p99    REAL,
-    umag_max    REAL,
-    sha256      TEXT NOT NULL,
-    bytes       BIGINT NOT NULL,
-    blob        BYTEA NOT NULL,
-    worker_id   TEXT,
-    reported_at INTEGER NOT NULL,
-    PRIMARY KEY (case_id, direction, height_m)
-);
-
--- The residual history of each wind direction a node solved (see the SQLite
--- copy of this schema for what the columns mean).
-CREATE TABLE IF NOT EXISTS case_residuals (
-    case_id     TEXT NOT NULL,
-    direction   TEXT NOT NULL,
-    source      TEXT NOT NULL,
-    n           INTEGER NOT NULL,
-    iteration   REAL,
-    end_time    REAL,
-    series      TEXT NOT NULL,
-    worker_id   TEXT,
-    reported_at INTEGER NOT NULL,
-    PRIMARY KEY (case_id, direction)
-);
-
--- What has ARRIVED where results are kept (DOMAIN.md, "Custody"). `state` says what
--- became of the computation; a receipt says where its result is, proven by whoever
--- holds it -- the broker's own part store, or an operator's scan of a copy. One row per
--- (case, artifact, location); a second report of the same artifact replaces the
--- first. A pedestrian field's receipt is its case_fields row: the broker stored it.
-CREATE TABLE IF NOT EXISTS case_artifacts (
-    case_id     TEXT NOT NULL,
-    kind        TEXT NOT NULL,
-    location    TEXT NOT NULL,
-    bytes       BIGINT,
-    sha256      TEXT NOT NULL,
-    path        TEXT,
-    received_at INTEGER NOT NULL,
-    reported_by TEXT,
-    PRIMARY KEY (case_id, kind, location)
-);
--- The parts the BROKER holds (partstore.py), uploaded by the node that made them:
--- one row per (case, part), `part` being 'mesh', 'case_<dir>' or 'archive' (the
--- case's own <case>.tar.gz). The bytes are a file named by `sha256` in the part
--- store, not a value here: a campaign case is ~8.5 GB of parts. Every row is a
--- part whose whole content was hashed and matched the hash the node reported.
-CREATE TABLE IF NOT EXISTS case_blobs (
-    case_id     TEXT NOT NULL,
-    part        TEXT NOT NULL,
-    sha256      TEXT NOT NULL,
-    bytes       BIGINT NOT NULL,
-    stored_at   INTEGER NOT NULL,
-    stored_by   TEXT,
-    PRIMARY KEY (case_id, part)
-);
-CREATE INDEX IF NOT EXISTS idx_case_blobs_sha ON case_blobs(sha256);
-
--- A browser that asked to be told things with its tab closed (casebroker/push.py).
--- `endpoint` is the push service's URL for that browser; p256dh and auth are the
--- keys a message to it is encrypted with (RFC 8291), so they are never logged.
--- `events` is the JSON list of notice kinds this browser wants. Who subscribed is
--- kept as the credential that did it -- an account, a share link, a token -- and
--- re-checked at every send: a revoked link or a deleted account must not go on
--- being told about the campaign, and a demoted admin stops getting admin notices.
--- `failures` counts sends in a row the push service refused; past ~10 the row is
--- dropped (a 404 or 410 drops it at once: the browser unsubscribed).
-CREATE TABLE IF NOT EXISTS push_subscriptions (
-    endpoint        TEXT PRIMARY KEY,
-    p256dh          TEXT NOT NULL,
-    auth            TEXT NOT NULL,
-    events          TEXT NOT NULL,
-    subscriber_kind TEXT NOT NULL,
-    subscriber      TEXT NOT NULL,
-    role            TEXT,
-    user_agent      TEXT,
-    created_at      INTEGER NOT NULL,
-    last_sent_at    INTEGER,
-    last_error      TEXT,
-    failures        INTEGER NOT NULL DEFAULT 0
-);
-"""
+# Same schema, Postgres-flavoured, derived so a column is only ever typed once:
+# no PRAGMAs (meaningless there), SERIAL for SQLite's autoincrement id, BYTEA
+# for BLOB. Everything else is valid, identical DDL/DML on both engines.
+PG_SCHEMA = "".join(line for line in SCHEMA.splitlines(True) if not line.startswith("PRAGMA"))
+PG_SCHEMA = PG_SCHEMA.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY").replace(" BLOB ", " BYTEA ")
+# BIGINT, not INTEGER: Postgres INTEGER is 32 bits, and a wind case's archive
+# passes 2.1 GB. Every such /v1/complete then died with "integer out of
+# range" -- an unhandled 500 the worker could only report as "HTTP 500",
+# for work that had FINISHED -- three times, and the case was quarantined.
+# SQLite's INTEGER is 64 bits, so the suite never saw it.
+PG_SCHEMA = re.sub(r"\b(result_bytes|mesh_cells)(\s+)INTEGER", r"\1\2BIGINT", PG_SCHEMA)
 
 
 # -- applying the schema, including to a database that predates part of it ----
@@ -2807,7 +2356,9 @@ def roll_back(conn, by: str | None = None, block: bool = False, now: int | None 
     conn.execute("BEGIN IMMEDIATE")
     try:
         current, previous = _setting(conn, "target_build"), _setting(conn, "previous_target")
-        if not previous:
+        # previous == current (target cleared, then set again): the move is a
+        # no-op, and `block` would then block the fleet's own target.
+        if not previous or previous == current:
             raise ValueError("nothing to roll back to: no earlier target is remembered")
         # Target first: it refuses a blocked `previous` (a second kill switch in a
         # row), and must do so before `current` is blocked too.
@@ -3171,10 +2722,12 @@ def complete(conn, lease_id: str, result_uri: str,
         # say which build wrote the result.
         m = metrics or {}
         wall = m.get("wall_seconds")
-        if not isinstance(wall, (int, float)) or wall < 0:
+        # NaN fails the comparison too: a bad metric must not lose a finished case.
+        if not isinstance(wall, (int, float)) or isinstance(wall, bool) or not 0 <= wall < 1e9:
             # The worker's own clock when it kept one; the lease's age otherwise.
             wall = (now - row["leased_at"]) if row["leased_at"] else 0
-        _count_for_build(conn, m.get("eddy3d_build"), row["lease_worker"], now,
+        build = m.get("eddy3d_build")
+        _count_for_build(conn, build if isinstance(build, str) else None, row["lease_worker"], now,
                          done=1, unconverged=1 if m.get("unconverged_count") else 0,
                          wall_seconds=int(wall))
         _event(conn, row["case_id"], row["lease_worker"], "done", result_uri, now)
@@ -3492,6 +3045,8 @@ def report_part(conn, lease_id: str, case_id: str, part: str, archive: str,
                 # residual curves of the directions solved on it.
                 conn.execute("DELETE FROM case_blobs WHERE case_id=? AND part != 'archive'", (case_id,))
                 conn.execute("DELETE FROM case_residuals WHERE case_id=?", (case_id,))
+                # Nor the wind fields: custody would count an old-mesh field as present.
+                conn.execute("DELETE FROM case_fields WHERE case_id=?", (case_id,))
                 _event(conn, case_id, row["lease_worker"], "parts_reset",
                        "a new mesh; %d part(s) of the old one dropped" % gone, now)
             mesh_sha256 = sha256
@@ -5261,6 +4816,9 @@ def cancel_case(conn, case_id: str, by: str | None, reason: str | None = None,
             raise ValueError("%s is no longer leased: nothing to pull it off" % case_id)
         _event(conn, case_id, row["lease_worker"], "cancelled",
                said + (", parked" if park else ", requeued"), now)
+        if park:
+            # reopen_cases reads a case's last 'failed'/'quarantined' event, not this one.
+            _event(conn, case_id, None, "quarantined", said, now)
         conn.execute("COMMIT")
     except Exception:
         conn.execute("ROLLBACK")
@@ -6193,16 +5751,19 @@ def purge_cases(conn, recipe: str | None = None, state: str | None = None,
 
     conn.execute("BEGIN IMMEDIATE")
     try:
-        sub = "SELECT case_id FROM cases" + clause
-        conn.execute(f"DELETE FROM events WHERE case_id IN ({sub})", params)
-        conn.execute(f"DELETE FROM footprints WHERE case_id IN ({sub})", params)
-        conn.execute(f"DELETE FROM case_labels WHERE case_id IN ({sub})", params)
-        conn.execute(f"DELETE FROM case_residuals WHERE case_id IN ({sub})", params)
-        # Or a case re-added under the same id inherits the old one's parts and fields.
-        for table in ("case_parts", "case_blobs", "case_fields", "case_artifacts"):
-            conn.execute(f"DELETE FROM {table} WHERE case_id IN ({sub})", params)
-        cur = conn.execute("DELETE FROM cases" + clause, params)
-        out["deleted"] = int(cur.rowcount or 0)
+        # Cases first, children by the ids that really went: on Postgres a case can
+        # change state between statements, and a re-run filter would then strip a
+        # case that stays or keep the rows of one that goes.
+        ids = [r["case_id"] for r in conn.execute(
+            "DELETE FROM cases" + clause + " RETURNING case_id", params).fetchall()]
+        for i in range(0, len(ids), 500):
+            chunk = ids[i:i + 500]
+            marks = ",".join("?" * len(chunk))
+            # Parts and fields too, or a case re-added under the same id inherits them.
+            for table in ("events", "footprints", "case_labels", "case_residuals",
+                          "case_parts", "case_blobs", "case_fields", "case_artifacts"):
+                conn.execute(f"DELETE FROM {table} WHERE case_id IN ({marks})", chunk)
+        out["deleted"] = len(ids)
         conn.execute("COMMIT")
     except Exception:
         conn.execute("ROLLBACK")

@@ -114,4 +114,28 @@ for (const [line, want] of labels) {
 console.log(bad === 0
   ? `all ${cases.length + legacy.length + running.length + labels.length} strings agree with the C# writer`
   : `${bad} mismatches`);
+
+// One progressPhase: a second, later definition is the one the page would run,
+// and this file would go on checking the first.
+if (src.split('function progressPhase(').length !== 2) { console.log('progressPhase is defined more than once'); process.exit(1); }
+
+// The minute's refresh must not put an unsaved choice in the build form back.
+// renderReleases is cut at its first statement after the form, so only the form runs.
+{
+  const el = { relTarget: { innerHTML: '' }, relApply: {}, relRequire: {}, relBlocked: {}, relUndeclared: {}, relRepo: {} };
+  const $ = (id) => el[id];
+  const document = { activeElement: null };
+  let lastReleases = { releases: [{ build: 'A' }, { build: 'B' }], target_build: 'A', blocked_builds: [], fleet: { on_target: 1 } };
+  let relFormKey = null, releasesDrawn = false;
+  const full = grab('renderReleases');
+  eval(full.slice(0, full.indexOf('releasesDrawn = true;')) + '}');
+  renderReleases();
+  el.relBlocked.value = 'B';                                      // typed, not saved
+  lastReleases = { ...lastReleases, fleet: { on_target: 2 } };    // a node moved; the policy did not
+  renderReleases();
+  if (el.relBlocked.value !== 'B') { console.log('FORM: a refresh wiped an unsaved edit'); process.exit(1); }
+  lastReleases = { ...lastReleases, blocked_builds: ['A'] };      // the policy itself changed
+  renderReleases();
+  if (el.relBlocked.value !== 'A') { console.log('FORM: a changed policy was not shown'); process.exit(1); }
+}
 process.exit(bad === 0 ? 0 : 1);

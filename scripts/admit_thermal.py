@@ -54,15 +54,26 @@ BATCH = 25
 STATIONS = 300
 
 
-def pick_sites(done: Iterable[dict[str, Any]], count: int, taken: set[str]) -> list[dict[str, Any]]:
+def site(case: dict[str, Any]) -> tuple[float, float] | None:
+    """Where a case is, as one key for every case of the site whatever its recipe; None without coordinates."""
+    spec = case.get("spec") or {}
+    if isinstance(spec, str):
+        spec = json.loads(spec)
+    if spec.get("lat") is None or spec.get("lon") is None:
+        return None
+    return (round(float(spec["lat"]), 5), round(float(spec["lon"]), 5))
+
+
+def pick_sites(done: Iterable[dict[str, Any]], count: int, taken: set[tuple[float, float]]) -> list[dict[str, Any]]:
     """Up to `count` finished wind cases, spread across LCZs and, within one,
     across cities: one per LCZ per round, LCZs in order, each LCZ's cases by
     case id, a city not repeated in an LCZ until every city there has had a
     turn. Deterministic, so a re-run proposes the same sites. `taken` holds the
-    wind case ids that already have a thermal case."""
+    sites (`site`) that already have a thermal case: by site and not by wind case
+    id, because a site moved v4 -> v6 has two and its thermal case may link the older."""
     by_lcz: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for c in sorted(done, key=lambda c: c["case_id"]):
-        if c["case_id"] in taken:
+        if site(c) in taken:
             continue
         by_lcz[c.get("lcz") or "unknown"].append(c)
     queues = {}
@@ -128,12 +139,9 @@ def one_per_site(cases: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     for c in cases:
         if c.get("state") == "quarantined":
             continue
-        spec = c.get("spec") or {}
-        if isinstance(spec, str):
-            spec = json.loads(spec)
-        if spec.get("lat") is None or spec.get("lon") is None:
+        key = site(c)
+        if key is None:
             continue
-        key = (round(float(spec["lat"]), 5), round(float(spec["lon"]), 5))
         recipe = c.get("recipe")
         rank = WIND_RECIPES.index(recipe) if recipe in WIND_RECIPES else len(WIND_RECIPES)
         if key not in best or rank < best[key][0]:
@@ -192,13 +200,16 @@ class Broker:
             return json.loads(r.read() or b"null")
 
     def cases(self, **params: str) -> list[dict[str, Any]]:
-        out, offset = [], 0
+        # By case id and `after`, never by offset: the default order is most recently touched
+        # first, and a lease or heartbeat between two pages moves a case past the offset unseen.
+        out, after = [], None
         while True:
-            q = "&".join(f"{k}={urllib.request.quote(str(v))}" for k, v in {**params, "limit": 200, "offset": offset}.items())
+            page_params = {**params, "limit": 200, "sort": "case_id", "direction": "asc", **({"after": after} if after else {})}
+            q = "&".join(f"{k}={urllib.request.quote(str(v))}" for k, v in page_params.items())
             page = self.call("GET", f"/v1/cases?{q}")
             out.extend(page["cases"])
-            offset += len(page["cases"])
-            if not page["cases"] or offset >= page["total"]:
+            after = page["next_after"]
+            if after is None:
                 return out
             time.sleep(1)                              # gently: this runs against production
 
@@ -239,13 +250,7 @@ def main(argv: list[str] | None = None) -> int:
     done = one_per_site({c["case_id"]: c for r in WIND_RECIPES for c in broker.cases(recipe=r, **wanted)
                          if c.get("recipe") == r and (a.any_state or c.get("state") == "done")}.values())
     already = [c for c in broker.cases(recipe=RECIPE) if c.get("recipe") == RECIPE]
-    taken = set()
-    for c in already:
-        spec = c.get("spec") or {}
-        if isinstance(spec, str):
-            spec = json.loads(spec)
-        if spec.get("wind_case"):
-            taken.add(spec["wind_case"])
+    taken = {site(c) for c in already} - {None}
     picked = pick_sites(done, a.count, taken)
     print(f"{len(done)} {'wind' if a.any_state else 'finished wind'} cases; {len(taken)} already have a thermal case; "
           f"picked {len(picked)}")

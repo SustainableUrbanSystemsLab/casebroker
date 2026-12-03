@@ -2,10 +2,10 @@
 
 These are text assertions over compose.yaml and .env.example rather than
 behaviour tests, because the bug they exist for lived entirely in configuration
-and no amount of application testing could have caught it: compose forwards a
-variable to the container only by NAMING it -- there is no `env_file:` on the
-broker service -- so dropping a name silently stops that credential reaching the
-service, while every test that constructs the app directly keeps passing.
+and no amount of application testing could have caught it: compose forwarded a
+variable to the container only by NAMING it -- there was no `env_file:` on the
+broker service -- so dropping a name silently stopped that credential reaching
+the service, while every test that constructs the app directly kept passing.
 
 That is a fail-OPEN. Every deployment predating the write/read rename has
 `CASEBROKER_TOKENS` in its `.env`, since it is the only name the old compose
@@ -80,6 +80,33 @@ def test_env_example_names_only_variables_the_app_actually_reads():
     pkg = "\n".join(f.read_text() for f in sorted((ROOT / "casebroker").glob("*.py")))
     for name in re.findall(r"^#?([A-Z_]*CASEBROKER\w+)=", ENV_EXAMPLE, re.M):
         assert name in pkg or name in COMPOSE, name
+
+
+def test_every_casebroker_variable_in_env_example_reaches_the_broker_under_both_compose_files():
+    """Setting CASEBROKER_PG_POOL=8 in .env did nothing, with no error: neither
+    compose file named it. `env_file:` carries every name; an `environment:`
+    entry wins over it, so one that does not read ${NAME} would drop the .env
+    value again."""
+    names = set(re.findall(r"^#? ?(CASEBROKER_\w+)=", ENV_EXAMPLE, re.M))
+    assert "CASEBROKER_PG_POOL" in names
+    for path in ("compose.yaml", "deploy/self-hosted/compose.yaml"):
+        broker = re.split(r"\n  \w+:\n", (ROOT / path).read_text().split("\n  broker:\n", 1)[1])[0]
+        # Not the `path:`/`required:` form: Compose older than 2.24 rejects it.
+        assert re.search(r"^    env_file: \.env$", broker, re.M), path
+        for name, value in re.findall(r"^\s+(CASEBROKER_\w+): (.*)$", broker, re.M):
+            # The self-hosted database is this project's own Postgres service.
+            if name in names and (path, name) != ("deploy/self-hosted/compose.yaml", "CASEBROKER_DB"):
+                assert "${%s:-" % name in value, (path, name)
+
+
+def test_only_the_tip_of_main_moves_the_latest_image():
+    """Two pushes a minute apart finished out of order, and the older commit's
+    job pushed :latest last -- Watchtower then ran old code until the next push."""
+    wf = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+    before, guarded = wf.split('if [ "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" ]; then', 1)
+    assert 'docker push "$image:latest"' not in before
+    assert 'docker push "$image:latest"' in guarded
+    assert "git fetch -q origin main" in before
 
 
 # -- the production-database CI job: what an unusable credential must do -----

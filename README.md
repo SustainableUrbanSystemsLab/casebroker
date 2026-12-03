@@ -101,6 +101,7 @@ the dashboard answers that.
 <summary><b>Quick reference</b> — the calls you will actually type</summary>
 
 ```bash
+# account and init-db need the database: --db, or CASEBROKER_DB in the shell
 uv run casebroker account create --username ada --role admin  # the first admin, headless
 uv run casebroker account passwd --username ada               # forgot it -- no old password needed
 uv run casebroker account list                                # who exists, and last login
