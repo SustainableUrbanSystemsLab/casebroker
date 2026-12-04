@@ -17,7 +17,30 @@ services:
     image: postgres:17
     container_name: postgres
     restart: unless-stopped
-    command: ["postgres", "-c", "timezone=America/New_York", "-c", "log_timezone=America/New_York"]
+    # Tuned for a self-hosted spinning-disk / BTRFS host (measured 2026-12-04):
+    # default 128 MB shared_buffers gave a 69.95% cache hit rate on a 19 GiB
+    # host, 751 checkpoints spent 2,717 s in sync_time, and single COMMITs
+    # stalled 4.7 s on IO/WalSync under backup load, starving the broker.
+    # synchronous_commit=off keeps fsync=on (crash-safe) while letting WAL flush
+    # asynchronously every 200 ms (worst-case power-cut loss: <=0.6 s of writes).
+    command:
+      - postgres
+      - -c
+      - timezone=America/New_York
+      - -c
+      - log_timezone=America/New_York
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - synchronous_commit=off
+      - -c
+      - wal_compression=on
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - checkpoint_timeout=15min
+      - -c
+      - checkpoint_completion_target=0.9
     environment:
       # Read by the image only when the data directory is EMPTY. The existing
       # directory was initialised by the old standalone `postgres` project, so
@@ -77,6 +100,9 @@ services:
       # Postgres on the server has no free-plan ceiling; this only labels the
       # dashboard's storage page.
       CASEBROKER_DB_QUOTA_MB: ${CASEBROKER_DB_QUOTA_MB:-}
+      # Default pool (4) starved heartbeats and /v1/status whenever several
+      # writes waited on disk I/O (2026-12-04); 10 leaves headroom for bursts.
+      CASEBROKER_PG_POOL: ${CASEBROKER_PG_POOL:-10}
       TZ: America/New_York
       # The part store: nodes upload each part of a case here (docs/protocol.md,
       # "Parts the broker holds"). Measured 2026-10-06: a case is ~8.5 GB of parts

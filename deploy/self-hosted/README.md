@@ -128,9 +128,16 @@ project. Watchtower leaves a pinned tag alone unless that tag itself moves.
 
 ## Backups
 
-The data directory is not safe to copy while Postgres runs. A nightly cron job (root) that dumps instead.
-Put it in a script and call the script from cron: a `%` in a crontab line is a
-newline, so `date +%F` breaks when pasted there.
+The data directory is not safe to copy while Postgres runs. Do **not** enable
+BTRFS snapshots or Copy-On-Write on the share holding Postgres's data directory:
+live snapshots are not crash-consistent backups, and (measured 2026-12-04: 27
+snapshots on `/docker` over RAID-5 under HyperBackup) COW write amplification
+pushed single `COMMIT`s to 4.7 s on `WalSync` and even timed out Watchtower's
+`docker start` (`context canceled`, leaving `casebroker` stranded in `Created`
+state where neither `restart: unless-stopped` nor Watchtower recovers it). Use
+a dedicated no-snapshot / NoCOW folder for Postgres data, and take a nightly
+`pg_dump` instead. Put it in a script and call the script from cron: a `%` in a
+crontab line is a newline, so `date +%F` breaks when pasted there.
 
 ```bash
 #!/bin/sh

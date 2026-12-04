@@ -8,6 +8,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.63] - 2026-12-04
+
+### Changed
+
+- **Self-hosted Postgres tuning and larger broker DB pool (`deploy/self-hosted/compose.yaml`)**:
+  configured `shared_buffers=1GB`, `synchronous_commit=off`, `wal_compression=on`,
+  `max_wal_size=2GB`, `checkpoint_timeout=15min`, `checkpoint_completion_target=0.9`, and
+  `CASEBROKER_PG_POOL=${CASEBROKER_PG_POOL:-10}` (from default 4) after measuring 4.7 s
+  `IO/WalSync` commits, a 69.95% cache hit rate, and 7.9 s–15 s `/v1/status` stalls under
+  spinning-disk BTRFS/RAID-5 backup load on 2026-12-04. Documented avoiding BTRFS snapshots/COW
+  on Postgres's data directory in `deploy/self-hosted/README.md`.
+
 ## [0.49.62] - 2026-12-03
 
 ## [0.49.61] - 2026-12-02
