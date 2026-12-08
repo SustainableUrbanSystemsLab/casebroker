@@ -8,6 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.64] - 2026-12-08
+
+### Changed
+
+- **The self-hosted compose file sets no part-store size cap.** `CASEBROKER_PARTS_MAX_GB` defaulted
+  to 1500 and refused case parts (507) with 672 GB of the volume free; only
+  `CASEBROKER_PARTS_RESERVE_GB` (100) stops uploads now. Setting the variable brings a cap back.
+
 ## [0.49.63] - 2026-12-04
 
 ### Changed
