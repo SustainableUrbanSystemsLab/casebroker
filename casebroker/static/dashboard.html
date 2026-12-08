@@ -1575,8 +1575,8 @@
             <line x1="19.5" y1="17" x2="19.5" y2="14"></line>
           </svg>
         </button>
-        <button id="storageBtn" class="subtle icon-btn" title="Database storage"
-                aria-label="Database storage" aria-haspopup="dialog" aria-expanded="false">
+        <button id="storageBtn" class="subtle icon-btn" title="Storage"
+                aria-label="Storage" aria-haspopup="dialog" aria-expanded="false">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <ellipse cx="12" cy="5" rx="8" ry="3"></ellipse>
             <path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"></path>
@@ -1939,7 +1939,7 @@
 <aside id="storageDrawer" class="drawer" role="dialog" aria-modal="true"
        aria-labelledby="storageTitle" aria-hidden="true">
   <div class="drawer-head">
-    <h2 id="storageTitle">Database storage</h2>
+    <h2 id="storageTitle">Storage</h2>
     <button id="storageRefresh" class="subtle" style="margin-left:auto" type="button">Refresh</button>
     <button id="storageClose" class="subtle icon-btn" aria-label="Close storage" title="Close (Esc)">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -9838,12 +9838,22 @@
         f.db_file_bytes != null ? `file ${formatBytes(f.db_file_bytes)}` : "",
         f.wal_bytes != null ? `WAL ${formatBytes(f.wal_bytes)}` : "",
         `free pages ${formatBytes(f.free_bytes)}`].filter(Boolean).join(" · ") : "";
+    // The part store is files on disk, not in the database, and is most of what
+    // the broker keeps: without it the page showed 7 GB for a 1.3 TB broker.
+    const ps = d.parts_store;
+    const partsHtml = ps && ps.enabled ? `
+      <div class="storage-total" style="margin-top:14px">${formatBytes(ps.bytes)}</div>
+      <div class="storage-sub">Part store (files on disk) · ${Number(ps.objects).toLocaleString()} parts
+        ${ps.incoming_bytes ? ` · ${formatBytes(ps.incoming_bytes)} arriving` : ""}
+        · ${formatBytes(ps.free_bytes)} free on the volume, ${formatBytes(ps.reserve_bytes)} kept in reserve
+        ${ps.max_bytes ? ` · limit ${formatBytes(ps.max_bytes)}` : " · no size limit"}</div>` : "";
     body.innerHTML = `
       <div class="storage-total">${formatBytes(d.total_bytes)}</div>
       <div class="storage-sub">${esc(d.engine === "postgres" ? "Postgres database" : "SQLite database")}
         ${d.quota_bytes ? ` · ${Number(pct).toFixed(1)}% of the ${formatBytes(d.quota_bytes)} limit` : " · no limit configured"}</div>
       ${d.quota_bytes ? `<div class="storage-meter ${meterClass}"><span style="width:${Number(Math.min(pct, 100)).toFixed(1)}%"></span></div>` : ""}
       ${d.quota_source ? `<div class="note" style="color:var(--text-muted);font-size:11.5px">limit: ${esc(d.quota_source)}</div>` : ""}
+      ${partsHtml}
       <div class="storage-sub" style="margin-top:10px">
         ${Number(d.cases).toLocaleString()} cases${d.bytes_per_case ? ` · about ${formatBytes(d.bytes_per_case)} per case` : ""}
         ${d.overhead_bytes ? ` · ${formatBytes(d.overhead_bytes)} ${d.engine === "postgres" ? "system catalogs and overhead" : "schema and free pages"}` : ""}

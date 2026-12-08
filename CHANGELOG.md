@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.65] - 2026-12-08
+
 ## [0.49.64] - 2026-12-08
 
 ### Changed
@@ -15,6 +17,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 - **The self-hosted compose file sets no part-store size cap.** `CASEBROKER_PARTS_MAX_GB` defaulted
   to 1500 and refused case parts (507) with 672 GB of the volume free; only
   `CASEBROKER_PARTS_RESERVE_GB` (100) stops uploads now. Setting the variable brings a cap back.
+- **The dashboard's storage panel shows the part store beside the database.** It showed 7 GB
+  for a broker holding 1.3 TB: the parts are files on disk, not rows. The panel is now titled
+  "Storage" and gives the store's size, part count, free space and reserve.
 
 ## [0.49.63] - 2026-12-04
 
