@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.66] - 2026-12-08
+
 ## [0.49.65] - 2026-12-08
 
 ## [0.49.64] - 2026-12-08
@@ -20,6 +22,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 - **The dashboard's storage panel shows the part store beside the database.** It showed 7 GB
   for a broker holding 1.3 TB: the parts are files on disk, not rows. The panel is now titled
   "Storage" and gives the store's size, part count, free space and reserve.
+  For an admin it also says how much the store holds that no case refers to any more (a
+  re-solved direction, a replaced mesh) and in abandoned uploads: the dry run of
+  `POST /v1/parts/sweep`.
 
 ## [0.49.63] - 2026-12-04
 

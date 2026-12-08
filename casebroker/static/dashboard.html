@@ -4910,12 +4910,12 @@
   }
 
   // API Client
-  async function api(path) {
+  async function api(path, method = "GET") {
     const base = $("broker").value.replace(/\/+$/, "");
     const token = $("token").value.trim();
     const headers = {};
     if (token) headers["Authorization"] = "Bearer " + token;
-    const res = await fetch(base + path, { headers });
+    const res = await fetch(base + path, { headers, method });
     if (!res.ok) {
       let body = "";
       try { body = (await res.text()).slice(0, 200); } catch (e) {}
@@ -9801,12 +9801,15 @@
     // Pending, not disabled: it is usually the button just pressed, and inside
     // an aria-modal drawer a disabled one dropped the focus behind the modal.
     setPending($("storageRefresh"), true);
-    let d, custody = null;
+    let d, custody = null, sweep = null;
     try {
       // Custody beside the bytes: which done cases' results have not all ARRIVED (the master's
       // archive receipt, every direction's field). Never fatal to the storage answer.
-      [d, custody] = await Promise.all([api("/v1/storage"),
-        api("/v1/custody?limit=10&older_than_hours=1").catch(() => null)]);
+      // The sweep's dry run (admin only, so null for everyone else): what the store
+      // holds that no case refers to any more -- a re-solved direction, a replaced mesh.
+      [d, custody, sweep] = await Promise.all([api("/v1/storage"),
+        api("/v1/custody?limit=10&older_than_hours=1").catch(() => null),
+        api("/v1/parts/sweep?dry_run=true", "POST").catch(() => null)]);
     }
     catch (e) {
       if (gen !== storageGen) return;          // a newer measurement owns the drawer
@@ -9846,7 +9849,12 @@
       <div class="storage-sub">Part store (files on disk) · ${Number(ps.objects).toLocaleString()} parts
         ${ps.incoming_bytes ? ` · ${formatBytes(ps.incoming_bytes)} arriving` : ""}
         · ${formatBytes(ps.free_bytes)} free on the volume, ${formatBytes(ps.reserve_bytes)} kept in reserve
-        ${ps.max_bytes ? ` · limit ${formatBytes(ps.max_bytes)}` : " · no size limit"}</div>` : "";
+        ${ps.max_bytes ? ` · limit ${formatBytes(ps.max_bytes)}` : " · no size limit"}</div>
+      ${sweep ? `<div class="storage-sub">${sweep.orphans || sweep.stale_uploads
+        ? `${formatBytes(sweep.orphan_bytes)} in ${Number(sweep.orphans).toLocaleString()} superseded parts no case refers to`
+          + ` · ${formatBytes(sweep.stale_bytes)} in ${Number(sweep.stale_uploads).toLocaleString()} abandoned uploads`
+          + ` · <code>POST /v1/parts/sweep?dry_run=false</code> deletes them`
+        : "No superseded parts or abandoned uploads"}</div>` : ""}` : "";
     body.innerHTML = `
       <div class="storage-total">${formatBytes(d.total_bytes)}</div>
       <div class="storage-sub">${esc(d.engine === "postgres" ? "Postgres database" : "SQLite database")}
