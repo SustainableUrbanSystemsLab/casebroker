@@ -69,6 +69,22 @@ machine only. The levers:
 - More disk.
 - Smaller parts: what fills a direction is worth measuring before buying disks --
   `scripts/part_sizes.py` on a done folder says, per file type, where the 260 MB goes.
+
+**Moving the store to another disk** (e.g. a USB drive). Parts are write-once files named
+by their hash and the database holds no paths, so a copy of the folder is the whole move:
+
+1. Format the drive ext4 or Btrfs in DSM (not exFAT/NTFS: they drop owners and modes),
+   and create `casebroker-parts` on it, `admin` read/write only.
+2. Copy while the broker runs; it only adds files:
+   `sudo rsync -a --info=progress2 /srv/casebroker-parts/ /volumeUSB1/usbshare/casebroker-parts/`
+3. `docker compose stop broker`, run the same rsync again (the delta, `incoming/` included),
+   set `CASEBROKER_PARTS_HOST_DIR` and the new `CASEBROKER_PARTS_MAX_GB` in `.env`, then
+   `docker compose up -d broker`. Nodes see errors while it is stopped and retry.
+4. `/v1/storage` shows the same object count and the new free space; then point the
+   backup task at the new folder, and delete the old one only after that.
+
+The bind mount is `create_host_path: false`: with the drive unmounted the broker does not
+start, instead of writing parts onto the system partition.
 ## Speed: what the app does, and the Cloudflare settings around it
 
 Measured 2026-10-06: the app answers in ~2 ms and the host's TLS handshake costs ~67 ms;

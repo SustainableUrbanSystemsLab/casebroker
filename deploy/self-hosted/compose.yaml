@@ -129,6 +129,14 @@ services:
       CASEBROKER_PUSH_SILENT_MINUTES: ${CASEBROKER_PUSH_SILENT_MINUTES:-}
       CASEBROKER_PUSH_STALL_HOURS: ${CASEBROKER_PUSH_STALL_HOURS:-}
     volumes:
-      - /srv/casebroker-parts:/parts
+      # Long form for create_host_path: false. On an external disk that is not
+      # mounted (boot order, eject), Docker would otherwise create the folder on the
+      # system partition and the broker would fill it with parts; this way the
+      # container refuses to start until the disk is back.
+      - type: bind
+        source: ${CASEBROKER_PARTS_HOST_DIR:-/srv/casebroker-parts}
+        target: /parts
+        bind:
+          create_host_path: false
     ports:
       - "127.0.0.1:8010:8000"
