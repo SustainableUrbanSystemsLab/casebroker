@@ -650,9 +650,12 @@ CHM_V2_BASE = ("https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/"
 # eddy-viscosity cap) was not, and until 2026-11-01 every v8 case previewed
 # v1 crowns with the ones under buildings kept -- trees its mesh does not have.
 # of12-v9 (2026-11-04, v8 with the core ground zones at snappy level 4) is.
+# cyl-1008-tall/of12-v9 (2026-12-18) is v9 with its lid 600 m above the site's
+# highest ground, after v9 in the node's lineage.
 CHM_V1 = ("meta-wri-chm-v1", CHM_BASE, 9)
 CHM_V2 = ("meta-wri-chm-v2", CHM_V2_BASE, 10)
-CHM_V2_RECIPES = frozenset({"cyl-1008/of12-v7", "cyl-1008/of12-v8", "cyl-1008/of12-v9"})
+CHM_V2_RECIPES = frozenset({"cyl-1008/of12-v7", "cyl-1008/of12-v8", "cyl-1008/of12-v9",
+                            "cyl-1008-tall/of12-v9"})
 
 
 def chm_model_for(recipe: str | None) -> tuple[str, str, int]:
