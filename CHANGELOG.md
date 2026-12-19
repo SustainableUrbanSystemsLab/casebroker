@@ -8,6 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.68] - 2026-12-18
+
+### Added
+
+- **The wind recipe `cyl-1008-tall/of12-v9` is known to the broker**: v9 with its lid 600 m above
+  the site's highest ground, for sites whose terrain crosses v9's 600 m lid (Eddy3D-Dev/Eddy3D#1659).
+  Site geometry previews such a case with the CHMv2 crowns its mesh has (`CHM_V2_RECIPES`).
+
 ## [0.49.67] - 2026-12-13
 
 ## [0.49.66] - 2026-12-08
