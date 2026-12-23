@@ -6412,7 +6412,8 @@ def reopen_cases(conn, *, error_contains: str | None = None,
     what makes this usable as "undo what that one broken node did" instead of
     "reopen everything and hope". Matching is case-insensitive and substring, and
     it looks at the events trail rather than a summary column so a case that
-    failed for two different reasons is judged on its LAST one.
+    failed for two different reasons is judged on its LAST one. The event keeps
+    500 characters of it; the rest is read from the case.
 
     ``dry_run`` defaults to TRUE, as it does for the land audit and for purge:
     finding out how many cases are affected must not be the same keystroke as
@@ -6449,7 +6450,7 @@ def reopen_cases(conn, *, error_contains: str | None = None,
         params.extend(case_ids)
 
     rows = conn.execute(
-        "SELECT case_id, state, attempts, max_attempts, updated_at FROM cases"
+        "SELECT case_id, state, attempts, max_attempts, last_error, updated_at FROM cases"
         " WHERE " + " AND ".join(where) + " ORDER BY case_id", params).fetchall()
     # Each case's LAST failure, in one pass rather than a query per case: with
     # pending cases in the scan there can be thousands, and this holds the lock
@@ -6463,6 +6464,9 @@ def reopen_cases(conn, *, error_contains: str | None = None,
     for r in rows:
         row = dict(r)
         detail = last_failure.get(row["case_id"], "")
+        # last_error only when it is that same failure, in full.
+        if detail and (row["last_error"] or "").startswith(detail):
+            detail = row["last_error"]
         if error_contains and error_contains.lower() not in detail.lower():
             continue
         ids_hit.append(row["case_id"])

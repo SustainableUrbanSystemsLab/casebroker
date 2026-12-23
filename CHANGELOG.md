@@ -8,6 +8,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.69] - 2026-12-23
+
+### Fixed
+
+- **Reopening by error text searches the whole error.** `error_contains` read only the 500
+  characters the event log keeps, so an error further in matched nothing: 16 cases that failed
+  with "unresolvable CDI devices" had to be reopened by id (2026-12-23). The dashboard's search
+  and the CLI use the same call.
+
 ## [0.49.68] - 2026-12-22
 
 ### Added

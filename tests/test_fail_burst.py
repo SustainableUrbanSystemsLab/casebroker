@@ -195,6 +195,22 @@ def test_include_pending_refunds_what_a_broken_machine_charged(tmp_path):
     assert trail[-1] == "reopened", "the refund stays auditable"
 
 
+def test_reopen_finds_an_error_past_what_the_event_keeps(tmp_path):
+    """An event keeps 500 characters of a failure, the case 4000. A solve prints its
+    settings before the container's error, so "unresolvable CDI devices" sat past the
+    cut and the search matched none of the 16 cases foam-gpu had charged (2026-12-23)."""
+    conn = make_db(tmp_path / "b.sqlite", ["train", "test"])
+    late = "solve exited 1: " + "x" * 600 + " unresolvable CDI devices nvidia.com/gpu=all"
+    charged = fail_next(conn, "foam-gpu", late, now=T0)
+    # Failed the same way first, then for a reason of its own: judged on the last one.
+    fail_next(conn, "foam-gpu", late, now=T0, split="test")
+    fail_next(conn, "ws-02", "snappyHexMesh produced no cells", now=T0 + 60, split="test")
+
+    out = db.reopen_cases(conn, error_contains="unresolvable cdi", include_pending=True)
+
+    assert [e["case_id"] for e in out["examples"]] == [charged]
+
+
 def test_a_case_running_again_keeps_its_attempt(tmp_path):
     """A case another machine has leased since is running, and its attempt is its own."""
     conn = make_db(tmp_path / "b.sqlite", ["train"])
