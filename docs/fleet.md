@@ -95,7 +95,7 @@ current line -- `mesh 3/5 · 03_snappyHexMesh`, `solve 3/32 dirs · iter 412/200
 change of line, so a case page shows how long each stage took and where it is
 now. Alongside, the node posts structured telemetry (`site`, `mesh`, `solve`, and
 each direction's `residuals` curve: protocol.md, "Telemetry and the dataset"),
-and the machine it runs on (`cpus`, `mem_gb`) with every lease.
+and the machine it runs on (`cpus`, `mem_gb`, `gpu`) with every lease.
 
 ## Stopping and resuming
 

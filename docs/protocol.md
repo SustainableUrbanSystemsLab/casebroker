@@ -408,7 +408,8 @@ do with every lease, `features` (`continue_from_broker`, `handoff`, `heartbeat_s
 
 **The machine.** The lease's `cpus` (the cores the node gives a case) and `mem_gb`
 (the memory it has) are kept on the worker row -- the fleet table shows them under
-the host -- and steer what it is handed:
+the host -- and steer what it is handed. `gpu` (the name of the card it may solve on;
+missing on a CPU-only node) is kept and shown beside them, and steers nothing:
 
 - *Started work first.* For a node that can continue from the broker, a pending case
   whose mesh the broker holds sorts ahead of fresh ones of its priority, so a

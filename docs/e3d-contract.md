@@ -29,7 +29,7 @@ contract is Eddy3D's `docs/SIMULATION_NODE.md`; what the broker asks of it is
 short, a node:
 
 - declares `build`, `version`, `platform` and `recipes` with every lease, and
-  from protocol 2 its `features`, `cpus` and `mem_gb`;
+  from protocol 2 its `features`, `cpus` and `mem_gb`, and `gpu` when it may solve on one;
 - reads the broker's `protocol` and `features` from `/healthz` at start and
   after an outage, and sends only what the broker lists;
 - asks `GET /v1/node/release` before every lease and at every heartbeat, saying
