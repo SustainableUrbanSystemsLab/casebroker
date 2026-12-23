@@ -8,6 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.68] - 2026-12-22
+
+### Added
+
+- **The fleet table shows a node's GPU** beside its cores and memory. A node that may solve on
+  one sends its name with the lease (`gpu`); it steers nothing.
+
 ## [0.49.67] - 2026-12-13
 
 ## [0.49.66] - 2026-12-08

@@ -183,6 +183,8 @@ CREATE TABLE IF NOT EXISTS workers (
     features         TEXT,
     cpus             INTEGER,
     mem_gb           REAL,
+    -- The card it may solve on, by name; NULL = CPU only, or a node from before it said.
+    gpu              TEXT,
     -- Why the node will not take a case, in its own words (a full disk, an engine
     -- that is not running), and since when. Said with its release asks, which it
     -- goes on making while it waits; cleared when it says nothing, and by its next
@@ -1531,7 +1533,8 @@ def lease(conn, worker_id: str, count: int = 1,
           can_continue_from_broker: bool | None = None,
           features: list[str] | None = None,
           cpus: int | None = None,
-          mem_gb: float | None = None) -> list[Lease]:
+          mem_gb: float | None = None,
+          gpu: str | None = None) -> list[Lease]:
     """Atomically claim up to ``count`` cases.
 
     ``features``, ``cpus`` and ``mem_gb`` (protocol 2) are what the node can do and
@@ -1760,19 +1763,20 @@ def lease(conn, worker_id: str, count: int = 1,
         # is updated, which is the whole point of recording it.
         conn.execute(
             "INSERT INTO workers(worker_id, host, cluster, first_seen, last_seen,"
-            " build, version, platform, recipes, features, cpus, mem_gb)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)"
+            " build, version, platform, recipes, features, cpus, mem_gb, gpu)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)"
             " ON CONFLICT(worker_id) DO UPDATE SET"
             " last_seen=excluded.last_seen, host=excluded.host, cluster=excluded.cluster,"
             " build=excluded.build, version=excluded.version,"
             " platform=excluded.platform, recipes=excluded.recipes,"
             " features=excluded.features, cpus=excluded.cpus, mem_gb=excluded.mem_gb,"
+            " gpu=excluded.gpu,"
             # Asking for a case is a node past its own check: whatever it said it could
             # not do, it can now.
             " unfit=NULL, unfit_since=NULL",
             (worker_id, host, cluster, now, now, build, version, platform,
              json.dumps(list(recipes)) if recipes else None,
-             json.dumps(sorted(set(features))) if features else None, cpus, mem_gb))
+             json.dumps(sorted(set(features))) if features else None, cpus, mem_gb, gpu))
         if known is not None and (known["build"] or None) != (build or None):
             _note_build_change(conn, worker_id, known, build, now)
         conn.execute("COMMIT")

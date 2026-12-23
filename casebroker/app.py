@@ -307,6 +307,8 @@ class LeaseIn(BaseModel):
     features: list[Annotated[str, Field(pattern=_FEATURE_NAME)]] | None = Field(default=None, max_length=32)
     cpus: int | None = Field(default=None, ge=1, le=4096)
     mem_gb: float | None = Field(default=None, ge=0.25, le=65536)
+    # The card the node may solve on, by name: shown, and steers nothing.
+    gpu: str | None = Field(default=None, min_length=1, max_length=100)
 
 
 class ReleaseIn_(BaseModel):
@@ -2211,7 +2213,7 @@ def create_app(db_path: str | None = None, tokens: list[str] | None = None,
                        platform=body.platform, recipes=body.recipes,
                        can_continue=body.can_continue,
                        can_continue_from_broker=body.can_continue_from_broker,
-                       features=body.features, cpus=body.cpus, mem_gb=body.mem_gb)
+                       features=body.features, cpus=body.cpus, mem_gb=body.mem_gb, gpu=body.gpu)
         return [LeaseOut(case_id=g.case_id, lease_id=g.lease_id, expires_at=g.expires_at,
                          attempt=g.attempt, spec=g.spec, parts=list(g.parts)) for g in got]
 

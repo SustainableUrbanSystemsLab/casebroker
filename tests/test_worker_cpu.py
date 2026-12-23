@@ -67,5 +67,6 @@ def test_the_page_shows_it_beside_the_cores_and_memory_while_it_is_fresh():
     start = page.index("  function machineLine(w) {")
     line = page[start:page.index("\n  }\n", start)]
     assert "bits.push(`CPU ${cpu}%`)" in line
+    assert "if (w.gpu) bits.push(" in line
     assert "cpuAge < 900" in line, "a measurement a quarter of an hour old is not shown as current"
     assert "not only this node's" in line, "the tooltip says it is the whole machine"

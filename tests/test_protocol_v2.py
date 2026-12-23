@@ -69,17 +69,18 @@ def test_the_lease_keeps_what_the_node_declares(tmp_path):
     c = TestClient(create_app(db_path=str(tmp_path / "w.sqlite"), tokens=[], readonly_tokens=[]))
     c.post("/v1/cases", json=[{"lat": 35, "lon": 139, "recipe": "v2-wind", "city_cluster": "tokyo"}])
     r = c.post("/v1/lease", json={"worker_id": "lab-1", "features": ["handoff", "continue_from_broker"],
-                                  "cpus": 36, "mem_gb": 127.6})
+                                  "cpus": 36, "mem_gb": 127.6, "gpu": "NVIDIA L40S"})
     assert r.status_code == 200, r.text
     w = next(w for w in c.get("/v1/status").json()["workers"] if w["worker_id"] == "lab-1")
-    assert (w["features"], w["cpus"], w["mem_gb"]) == (["continue_from_broker", "handoff"], 36, 127.6)
+    assert (w["features"], w["cpus"], w["mem_gb"], w["gpu"]) == (
+        ["continue_from_broker", "handoff"], 36, 127.6, "NVIDIA L40S")
     # An older node says nothing, and the row says it said nothing.
     c.post("/v1/lease", json={"worker_id": "lab-1"})
     w = next(w for w in c.get("/v1/status").json()["workers"] if w["worker_id"] == "lab-1")
-    assert (w["features"], w["cpus"], w["mem_gb"]) == (None, None, None)
+    assert (w["features"], w["cpus"], w["mem_gb"], w["gpu"]) == (None, None, None, None)
 
 
-@pytest.mark.parametrize("body", [{"features": ["Has Spaces"]}, {"cpus": 0}, {"mem_gb": 0.1},
+@pytest.mark.parametrize("body", [{"features": ["Has Spaces"]}, {"cpus": 0}, {"mem_gb": 0.1}, {"gpu": "x" * 101},
                                   {"features": ["x"] * 33}])
 def test_a_malformed_declaration_is_refused(tmp_path, body):
     c = TestClient(create_app(db_path=str(tmp_path / "w.sqlite"), tokens=[], readonly_tokens=[]))
