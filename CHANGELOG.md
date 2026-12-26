@@ -8,6 +8,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.71] - 2026-12-26
+
+### Fixed
+
+- **PACE Slurm node scripts isolate per-job scratch when `$TMPDIR` is unset.** Phoenix leaves
+  `$TMPDIR` unset (`/tmp`), so jobs sharing a compute node collided on fixed `/tmp/xdg`,
+  `/tmp/pstore` and `/tmp/e3d-work` paths and wiped live rootless-Podman overlay layers or
+  single-file `.NET` bundles mid-run (`v2-0598510022892645`, `v2-0f2865f259969dc7`,
+  `v2-06b900248a1b43ca`). Each job now allocates private `e3d-{bin,xdg,pstore,work}.$JOB_TAG.*`
+  directories under `$SCRATCH_ROOT` and sweeps only finished `SLURM_JOB_ID`s verified absent from
+  `squeue`.
+- **Broker refunds container-runtime exit codes 125–127 (`_ENGINE_BROKEN`).** Older nodes reporting
+  `Container command failed with exit code 12[567]` (such as rootless Podman losing overlay layers
+  under `/tmp` cleanup, `v2-0f2865f259969dc7`) are refunded up to the 5-event broken-engine cap
+  while solver signal exits (`>= 128`, e.g. `136` SIGFPE) still charge an attempt.
+
 ## [0.49.70] - 2026-12-25
 
 ### Added

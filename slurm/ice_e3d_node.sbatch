@@ -61,12 +61,29 @@ if [[ "$chunk" =~ ^0+([.]0+)?$ ]]; then unset E3D_CHUNK_HOURS; else export E3D_C
 timeout 900 "$B/E3D" node-release sync --exe "$B/E3D" \
     || echo "E3D was not updated (the line above says why); this job runs the build installed"
 
+# When TMPDIR is /tmp (or shared across jobs on one node), SLURM does not wipe it at job end.
+# Sweep this user's scratch dirs from jobs squeue says are over (and earlier restarts of this
+# job); only when squeue names THIS job is its list believed.
+JOB_TAG="${SLURM_JOB_ID:-local}_${SLURM_RESTART_COUNT:-0}"
+live=$(squeue -h -u "$(id -un)" -o %A 2>/dev/null || true)
+if [ -n "${SLURM_JOB_ID:-}" ] && grep -qx "$SLURM_JOB_ID" <<< "$live"; then
+    for old in "${TMPDIR:-/tmp}"/e3d-{bin,xdg,pstore,work}.*.*; do
+        [ -e "$old" ] && [ -O "$old" ] && [ ! -L "$old" ] || continue
+        rest=${old##*/e3d-}; rest=${rest#*.}; tag=${rest%%.*}; jid=${tag%%_*}
+        [[ "$jid" =~ ^[0-9]+$ ]] || continue
+        if ! grep -qx "$jid" <<< "$live" || { [ "$jid" = "$SLURM_JOB_ID" ] && [ "$tag" != "$JOB_TAG" ]; }; then
+            chmod -R u+rwX "$old" 2>/dev/null || true
+            rm -rf "$old"
+        fi
+    done
+fi
+
 # Run the node from this job's own copy of E3D, on node-local scratch: run-sim-node starts every
 # step of a case (build, solve, ...) by its own path again, so a job running $B/E3D itself would
 # switch builds in the middle of a case the moment another job's sync swapped a new one in. Same
 # file name, so a single-file build reuses what it unpacked under ~/.net instead of unpacking again.
 E3D=$B/E3D
-if bin=$(mktemp -d "${TMPDIR:-/tmp}/e3d-bin.XXXXXX") && cp "$B/E3D" "$bin/E3D"; then
+if bin=$(mktemp -d "${TMPDIR:-/tmp}/e3d-bin.$JOB_TAG.XXXXXX") && cp "$B/E3D" "$bin/E3D"; then
     E3D=$bin/E3D
 else
     echo "could not copy E3D to node-local scratch; running $B/E3D itself, which another job's sync can replace mid-case"
@@ -84,10 +101,13 @@ if command -v python3 >/dev/null && [ -f "$B/fleet_report.py" ]; then
     fi
 fi
 
-# Rootless podman needs a runtime dir and a graph root; both live on node-local scratch (wiped at
-# job end, so each job pulls the image again). The shim adds the rest.
-export XDG_RUNTIME_DIR=${TMPDIR:-/tmp}/xdg; mkdir -p "$XDG_RUNTIME_DIR"; chmod 700 "$XDG_RUNTIME_DIR"
-export PACE_PSTORE=${TMPDIR:-/tmp}/pstore; mkdir -p "$PACE_PSTORE"
+# Rootless podman needs a private runtime dir and graph root per job: when TMPDIR is /tmp, fixed
+# names (/tmp/xdg, /tmp/pstore, /tmp/e3d-work) collide with other users and with sibling jobs on
+# the same node (7 Phoenix podman-info failures + mid-solve exit-127 overlay loss, 2026-12-25).
+scratch_root=${TMPDIR:-/tmp}
+mkdir -p "$scratch_root" 2>/dev/null || scratch_root=/tmp
+export XDG_RUNTIME_DIR=$(mktemp -d "$scratch_root/e3d-xdg.$JOB_TAG.XXXXXX"); chmod 700 "$XDG_RUNTIME_DIR"
+export PACE_PSTORE=$(mktemp -d "$scratch_root/e3d-pstore.$JOB_TAG.XXXXXX")
 export EDDY3D_CONTAINER_CLI=$B/podman-pace.sh
 
 # Warm podman before E3D probes it. At start E3D asks the engine `info` with a 5 s budget and
@@ -108,7 +128,7 @@ DONE=${E3D_DONE:-/storage/ice1/0/3/pkastner3/windcomfort/done}; mkdir -p "$DONE"
 # DonePrune, builds from 2026-10-12; an older build ignores the variable). 2026-10-11: 263 of 300 GB,
 # 79 GB of it done archives.
 export E3D_MAX_DONE_GB=${E3D_MAX_DONE_GB:-100}
-WORK=${TMPDIR:-/tmp}/e3d-work; mkdir -p "$WORK"
+WORK=$(mktemp -d "$scratch_root/e3d-work.$JOB_TAG.XXXXXX")
 
 echo "node ice-${SLURM_JOB_ID} on $(hostname), $(nproc) cores, work=$WORK, chain prev=${CHAIN_PREV:-none}," \
      "${E3D_CHUNK_HOURS:+hands a case on after $E3D_CHUNK_HOURS h}${E3D_CHUNK_HOURS:-never hands a case on}"
