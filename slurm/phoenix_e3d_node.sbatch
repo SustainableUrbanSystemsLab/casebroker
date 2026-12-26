@@ -55,10 +55,27 @@ if [[ "$chunk" =~ ^0+([.]0+)?$ ]]; then unset E3D_CHUNK_HOURS; else export E3D_C
 timeout 900 "$B/E3D" node-release sync --exe "$B/E3D" \
     || echo "E3D was not updated (the line above says why); this job runs the build installed"
 
+# On Phoenix TMPDIR is unset (/tmp): shared across users and sibling jobs on the same node, and not
+# wiped at job end. Sweep this user's scratch dirs from jobs squeue says are over (and earlier
+# restarts of this requeued job); only when squeue names THIS job is its list believed.
+JOB_TAG="${SLURM_JOB_ID:-local}_${SLURM_RESTART_COUNT:-0}"
+live=$(squeue -h -u "$(id -un)" -o %A 2>/dev/null || true)
+if [ -n "${SLURM_JOB_ID:-}" ] && grep -qx "$SLURM_JOB_ID" <<< "$live"; then
+    for old in "${TMPDIR:-/tmp}"/e3d-{bin,xdg,pstore,work}.*.*; do
+        [ -e "$old" ] && [ -O "$old" ] && [ ! -L "$old" ] || continue
+        rest=${old##*/e3d-}; rest=${rest#*.}; tag=${rest%%.*}; jid=${tag%%_*}
+        [[ "$jid" =~ ^[0-9]+$ ]] || continue
+        if ! grep -qx "$jid" <<< "$live" || { [ "$jid" = "$SLURM_JOB_ID" ] && [ "$tag" != "$JOB_TAG" ]; }; then
+            chmod -R u+rwX "$old" 2>/dev/null || true
+            rm -rf "$old"
+        fi
+    done
+fi
+
 # From this job's own copy, as in ice_e3d_node.sbatch: run-sim-node starts each step by its own
 # path, and another job's sync must not switch this one's build mid-case.
 E3D=$B/E3D
-if bin=$(mktemp -d "${TMPDIR:-/tmp}/e3d-bin.XXXXXX") && cp "$B/E3D" "$bin/E3D"; then
+if bin=$(mktemp -d "${TMPDIR:-/tmp}/e3d-bin.$JOB_TAG.XXXXXX") && cp "$B/E3D" "$bin/E3D"; then
     E3D=$bin/E3D
 else
     echo "could not copy E3D to node-local scratch; running $B/E3D itself, which another job's sync can replace mid-case"
@@ -76,9 +93,13 @@ if command -v python3 >/dev/null && [ -f "$B/fleet_report.py" ]; then
     fi
 fi
 
-# Rootless podman on node-local scratch, wiped at job end (each job pulls the image again).
-export XDG_RUNTIME_DIR=${TMPDIR:-/tmp}/xdg; mkdir -p "$XDG_RUNTIME_DIR"; chmod 700 "$XDG_RUNTIME_DIR"
-export PACE_PSTORE=${TMPDIR:-/tmp}/pstore; mkdir -p "$PACE_PSTORE"
+# Rootless podman on private per-job node-local scratch: fixed /tmp/{xdg,pstore,e3d-work} names
+# collided with other users ('podman info' failed on 7 Phoenix jobs) and sibling jobs on shared
+# nodes (fuse-overlayfs lost /usr/bin mid-solve -> exit 127, 2026-12-25).
+scratch_root=${TMPDIR:-/tmp}
+mkdir -p "$scratch_root" 2>/dev/null || scratch_root=/tmp
+export XDG_RUNTIME_DIR=$(mktemp -d "$scratch_root/e3d-xdg.$JOB_TAG.XXXXXX"); chmod 700 "$XDG_RUNTIME_DIR"
+export PACE_PSTORE=$(mktemp -d "$scratch_root/e3d-pstore.$JOB_TAG.XXXXXX")
 export EDDY3D_CONTAINER_CLI=$B/podman-pace.sh
 
 # Warm podman before E3D probes it. At start E3D asks the engine `info` with a 5 s budget and
@@ -93,7 +114,7 @@ timeout 300 "$B/podman-pace.sh" info >/dev/null 2>&1 \
 # preempted is still there for the next job's sweep; --work node-local (Lustre hates OpenFOAM's
 # thousands of small files), so a case in flight is continued from the broker, not resumed here.
 DONE=${E3D_DONE:-/storage/scratch1/3/pkastner3/windcomfort/done}; mkdir -p "$DONE"
-WORK=${TMPDIR:-/tmp}/e3d-work; mkdir -p "$WORK"
+WORK=$(mktemp -d "$scratch_root/e3d-work.$JOB_TAG.XXXXXX")
 
 echo "node phoenix-${SLURM_JOB_ID} on $(hostname), $(nproc) cores, restart ${SLURM_RESTART_COUNT:-0}, work=$WORK," \
      "chain prev=${CHAIN_PREV:-none}, ${E3D_CHUNK_HOURS:+hands a case on after $E3D_CHUNK_HOURS h}${E3D_CHUNK_HOURS:-never hands a case on}"

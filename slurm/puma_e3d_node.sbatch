@@ -63,11 +63,24 @@ if [[ "$chunk" =~ ^0+([.]0+)?$ ]]; then unset E3D_CHUNK_HOURS; else export E3D_C
 timeout 900 "$B/E3D" node-release sync --exe "$B/E3D" \
     || echo "E3D was not updated (the line above says why); this job runs the build installed"
 
+JOB_TAG="${SLURM_JOB_ID:-local}_${SLURM_RESTART_COUNT:-0}"
+live=$(squeue -h -u "$(id -un)" -o %A 2>/dev/null || true)
+if [ -n "${SLURM_JOB_ID:-}" ] && grep -qx "$SLURM_JOB_ID" <<< "$live"; then
+    for old in "${TMPDIR:-/tmp}"/e3d-{bin,work}.*.*; do
+        [ -e "$old" ] && [ -O "$old" ] && [ ! -L "$old" ] || continue
+        rest=${old##*/e3d-}; rest=${rest#*.}; tag=${rest%%.*}; jid=${tag%%_*}
+        [[ "$jid" =~ ^[0-9]+$ ]] || continue
+        if ! grep -qx "$jid" <<< "$live" || { [ "$jid" = "$SLURM_JOB_ID" ] && [ "$tag" != "$JOB_TAG" ]; }; then
+            rm -rf "$old"
+        fi
+    done
+fi
+
 # From this job's own copy, on node-local scratch: run-sim-node starts every step by its own path
 # again, so a job running $B/E3D itself would switch builds mid-case the moment another job's sync
 # swapped a new one in.
 E3D=$B/E3D
-if bin=$(mktemp -d "${TMPDIR:-/tmp}/e3d-bin.XXXXXX") && cp "$B/E3D" "$bin/E3D"; then
+if bin=$(mktemp -d "${TMPDIR:-/tmp}/e3d-bin.$JOB_TAG.XXXXXX") && cp "$B/E3D" "$bin/E3D"; then
     E3D=$bin/E3D
 else
     echo "could not copy E3D to node-local scratch; running $B/E3D itself, which another job's sync can replace mid-case"
@@ -95,7 +108,9 @@ mkdir -p "$DONE"
 # EDDY3D_CONTAINER_CLI, which is the Podman/Docker override. Pulls land under a unique name and are
 # renamed (E3D 3e2ef807+), so parallel jobs share the cache safely.
 export EDDY3D_APPTAINER_CACHE=${EDDY3D_APPTAINER_CACHE:-$(dirname "$DONE")/apptainer-cache}
-WORK=${TMPDIR:-/tmp}/e3d-work; mkdir -p "$WORK"
+scratch_root=${TMPDIR:-/tmp}
+mkdir -p "$scratch_root" 2>/dev/null || scratch_root=/tmp
+WORK=$(mktemp -d "$scratch_root/e3d-work.$JOB_TAG.XXXXXX")
 
 echo "node puma-${SLURM_JOB_ID} on $(hostname), $(nproc) cores, work=$WORK, chain prev=${CHAIN_PREV:-none}," \
      "${E3D_CHUNK_HOURS:+hands a case on after $E3D_CHUNK_HOURS h}${E3D_CHUNK_HOURS:-never hands a case on}"
