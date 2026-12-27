@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
-## [0.49.71] - 2026-12-26
+## [0.49.72] - 2026-12-27
 
 ### Fixed
 
@@ -21,8 +21,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
   `squeue`.
 - **Broker refunds container-runtime exit codes 125–127 (`_ENGINE_BROKEN`).** Older nodes reporting
   `Container command failed with exit code 12[567]` (such as rootless Podman losing overlay layers
-  under `/tmp` cleanup, `v2-0f2865f259969dc7`) are refunded up to the 5-event broken-engine cap
+  under `/tmp` cleanup, `v2-0f2865f259969dc7`) are refunded up to the 3-event broken-engine cap
   while solver signal exits (`>= 128`, e.g. `136` SIGFPE) still charge an attempt.
+
+## [0.49.71] - 2026-12-26
+
+### Changed
+
+- **The thermal recipe is `surf-1008/rad6R0P2-fft-v3` and the MRT recipe `mrt-1008/rad6R0P2-solarcal-v2`.** Eddy3D traced the
+  sky and the coarse sun it subtracts from it on different rays, so single hours carried about
+  190 W/m² of sampling noise in a sensor's worst hour; it now uses the same rays (Eddy3D commit
+  90c3db216). `scripts/admit_thermal.py` and `scripts/admit_mrt.py` post the new versions, and v2
+  joins the withdrawn ones. Production held no case of either old version (docs/thermal.md, "Versions").
 
 ## [0.49.70] - 2026-12-25
 

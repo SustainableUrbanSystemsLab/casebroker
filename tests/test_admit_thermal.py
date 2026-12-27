@@ -64,14 +64,16 @@ def test_a_thermal_case_keeps_the_wind_cases_site_split_and_a_link_to_it():
 # -- versions --------------------------------------------------------------------
 #
 # A recipe version is a training set (docs/thermal.md, "Versions"). v1 traced the
-# sun matrix without -d, so every sun also carried the whole sky; v2 is sun-only.
+# sun matrix without -d, so every sun also carried the whole sky; v2 is sun-only;
+# v3 traces the sky's two matrices together.
 
 V1 = "surf-1008/rad6R0P2-fft-v1"
+V2 = "surf-1008/rad6R0P2-fft-v2"
 
 
-def test_the_script_posts_v2_and_never_a_withdrawn_version():
-    assert admit.RECIPE == "surf-1008/rad6R0P2-fft-v2"
-    assert V1 in admit.WITHDRAWN and admit.RECIPE not in admit.WITHDRAWN
+def test_the_script_posts_v3_and_never_a_withdrawn_version():
+    assert admit.RECIPE == "surf-1008/rad6R0P2-fft-v3"
+    assert {V1, V2} == set(admit.WITHDRAWN)
 
 
 def test_only_a_withdrawn_case_still_waiting_or_running_counts_as_in_flight():

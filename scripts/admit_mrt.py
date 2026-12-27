@@ -3,7 +3,7 @@
 
 An MRT case is built ON the site's surface-temperature case: it reads that
 case's archive (`t_surface.npy`, `sensors.npy`) for the long-wave half of the
-answer. So one is posted for each DONE `surf-1008/rad6R0P2-fft-v2` case whose
+answer. So one is posted for each DONE `surf-1008/rad6R0P2-fft-v3` case whose
 site has none yet, and:
 
 * `needs` names the surface case, so the broker hands the MRT case to no node
@@ -39,11 +39,11 @@ import time
 import urllib.request
 from typing import Any, Iterable
 
-RECIPE = "mrt-1008/rad6R0P2-solarcal-v1"
+RECIPE = "mrt-1008/rad6R0P2-solarcal-v2"
 # The surface-temperature recipe this version of the MRT recipe is defined against
 # (docs/mrt.md, "Versions"). Exact: a surface case of another version is another
 # training set, and an MRT case built on it would be too.
-SURF_RECIPE = "surf-1008/rad6R0P2-fft-v2"
+SURF_RECIPE = "surf-1008/rad6R0P2-fft-v3"
 PRIORITY = 300
 BATCH = 25
 
@@ -132,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--broker", required=True)
     ap.add_argument("--token", default=os.environ.get("CASEBROKER_TOKEN"))
     ap.add_argument("--count", type=int, default=None, help="at most this many (default: every finished surface case)")
-    ap.add_argument("--campaign", default="mrt-v1", help="the `campaign` label")
+    ap.add_argument("--campaign", default="mrt-v2", help="the `campaign` label")
     ap.add_argument("--priority", type=int, default=PRIORITY,
                     help=f"lease order, lower first (default {PRIORITY}: after wind at 50 and surface temperatures at 200)")
     ap.add_argument("--post", action="store_true", help="post them (default: print what would be posted)")
