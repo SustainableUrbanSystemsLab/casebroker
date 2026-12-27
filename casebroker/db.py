@@ -2801,24 +2801,34 @@ _MACHINE_RELEASE = "node cannot run cases"
 _STEP_TIMEOUT = re.compile(r"\bfailed at step \S+: [^\n]*?\btimed out after (\d+) minutes")
 
 
-# A node whose container CLI cannot start the solver at all fails every case the
-# same way before a solver line is written -- case_068 on a Windows node whose
-# Docker daemon lacked experimental features: '"--platform" is only supported on a
-# Docker daemon with experimental features enabled'. The case never ran, so the
-# attempt is given back (capped, so a lone case on such a node still ends in
-# quarantine); the failure itself still counts toward the worker's burst drain.
-_ENGINE_BROKEN = re.compile(r'"--platform" is only supported on a Docker daemon')
+# A node whose container CLI cannot start or finish a container fails every case
+# the same way without testing the site:
+# - case_068 on a Windows node whose Docker daemon lacked experimental features:
+#   '"--platform" is only supported on a Docker daemon with experimental features enabled'
+# - v2-0f2865f259969dc7 / v2-03103299405521b9 on PACE Phoenix when rootless Podman's
+#   shared /tmp overlay lost its image binaries mid-step ('/usr/bin/sed: cannot execute:
+#   required file not found', 'Container command failed with exit code 127').
+# Docker and Podman reserve 125-127 for daemon, invoke and command-not-found faults
+# (solver aborts exit 1/2; signals exit 128+sig >= 134). The attempt is given back
+# (capped, so a lone case on such a node still ends in quarantine); the failure itself
+# still counts toward the worker's burst drain.
+_ENGINE_BROKEN = re.compile(
+    r'"--platform" is only supported on a Docker daemon'
+    r"|Container command failed with exit code 12[567]\b"
+)
 ENGINE_REFUNDS_MAX = 3
 
 
 def _engine_refund(conn, case_id: str, error: str) -> bool:
-    """Is this failure a node whose container engine cannot start (see above)?"""
+    """Is this failure a node whose container engine cannot run the solver (see above)?"""
     # Only the part the event keeps (error[:500]): the cap below counts those events.
     if not _ENGINE_BROKEN.search((error or "")[:500]):
         return False
-    prior = conn.execute(
-        "SELECT COUNT(*) n FROM events WHERE case_id = ? AND event IN ('failed', 'quarantined')"
-        " AND detail LIKE ?", (case_id, "%is only supported on a Docker daemon%")).fetchone()["n"]
+    rows = conn.execute(
+        "SELECT detail FROM events WHERE case_id = ? AND event IN ('failed', 'quarantined')",
+        (case_id,),
+    ).fetchall()
+    prior = sum(1 for r in rows if _ENGINE_BROKEN.search(r["detail"] or ""))
     return prior < ENGINE_REFUNDS_MAX
 
 

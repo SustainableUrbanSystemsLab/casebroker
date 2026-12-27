@@ -199,21 +199,43 @@ ENGINE_BROKEN = (
     " experimental features enabled\ncase_068: no residual history and no solver log to judge from"
     " - not retried; a harder numerics path cannot fix it.")
 
+# v2-0f2865f259969dc7 (Phoenix, 2026-12-25), verbatim tail: rootless Podman's overlay lost /usr/bin mid-step.
+PODMAN_OVERLAY_BROKEN = (
+    "solve exited 1: case_000 (attempt 1/5) failed at step 01_foamRun: Container command"
+    " failed with exit code 127.\n/bin/bash: line 1: /usr/bin/sed: cannot execute: required file"
+    " not found\n/bin/bash: line 1: sort: command not found\n12:53:57 Container execution finished"
+    " with exit code 127")
 
-def test_a_node_whose_container_engine_cannot_start_does_not_charge_the_case(conn):
+# v2-025c384860d9f897, verbatim: exit 136 is a solver SIGFPE (128 + 8), NOT a 125-127 container launch fault.
+SOLVER_SIGFPE = (
+    "solve exited 1: case_225 (attempt 1/5) failed at step 01_foamRun: Container command"
+    " failed with exit code 136.")
+
+
+@pytest.mark.parametrize("err", [ENGINE_BROKEN, PODMAN_OVERLAY_BROKEN])
+def test_a_node_whose_container_engine_cannot_start_does_not_charge_the_case(conn, err):
     t0 = 1_000_000
     got = db.lease(conn, "w1", count=1, now=t0)[0]
-    assert db.fail(conn, got.lease_id, ENGINE_BROKEN, retryable=True, now=t0 + 60)
+    assert db.fail(conn, got.lease_id, err, retryable=True, now=t0 + 60)
     r = row(conn)
     assert (r["state"], r["attempts"]) == ("pending", 0)
 
 
-def test_engine_refunds_are_capped_so_a_lone_case_still_quarantines(conn):
+def test_a_solver_signal_exit_above_127_still_charges_an_attempt(conn):
+    t0 = 1_000_000
+    got = db.lease(conn, "w1", count=1, now=t0)[0]
+    assert db.fail(conn, got.lease_id, SOLVER_SIGFPE, retryable=True, now=t0 + 60)
+    r = row(conn)
+    assert (r["state"], r["attempts"]) == ("pending", 1)
+
+
+@pytest.mark.parametrize("err", [ENGINE_BROKEN, PODMAN_OVERLAY_BROKEN])
+def test_engine_refunds_are_capped_so_a_lone_case_still_quarantines(conn, err):
     t = 1_000_000
     for i in range(db.ENGINE_REFUNDS_MAX + 1):
         # a fresh worker each time: the one that just failed it is on cooldown for the case
         got = db.lease(conn, "w%d" % i, count=1, now=t)[0]
         t += 60
-        assert db.fail(conn, got.lease_id, ENGINE_BROKEN, retryable=True, now=t)
+        assert db.fail(conn, got.lease_id, err, retryable=True, now=t)
         t += 3600
         assert row(conn)["attempts"] == (0 if i < db.ENGINE_REFUNDS_MAX else 1)

@@ -28,6 +28,7 @@ STUBS = {
     "E3D": """#!/bin/bash
 echo "E3D $* | E3D_CHUNK_HOURS=${E3D_CHUNK_HOURS-<unset>}" >> "$CALLS"
 echo "ran $0" >> "$CALLS"
+echo "podman xdg=${XDG_RUNTIME_DIR-<unset>} pstore=${PACE_PSTORE-<unset>}" >> "$CALLS"
 case "$1" in
   node-release) [ -n "${SYNC_SAYS:-}" ] && echo "$SYNC_SAYS"; exit "${SYNC_EXIT:-0}" ;;
 esac
@@ -160,6 +161,50 @@ def test_a_job_takes_the_target_build_then_runs_the_node_handing_off_after_7_h(c
     copy = pathlib.Path(node)
     assert copy.name == "E3D" and copy.parent.name.startswith("e3d-bin.")
     assert copy.parent.parent == pathlib.Path(cluster["env"]["TMPDIR"]), "node-local scratch, wiped with the job"
+
+
+@pytest.mark.parametrize("job,name", JOBS)
+def test_jobs_sharing_one_tmpdir_get_private_scratch_and_sweep_finished_jobs_only(cluster, job, name):
+    """Phoenix leaves TMPDIR unset (/tmp): sibling jobs must never share xdg/pstore/e3d-work,
+    and finished jobs' scratch dirs (including earlier restarts of this requeued job) are swept."""
+    scratch = pathlib.Path(cluster["env"]["TMPDIR"])
+    # Pre-existing /tmp/xdg and /tmp/pstore (e.g. made by another user first) are ignored.
+    for fixed in ("xdg", "pstore", "e3d-work"):
+        (scratch / fixed).mkdir(exist_ok=True)
+    # Job 4100 is over; job 4242_0 is an earlier preempted restart of this job (4242_1); job 4300 runs beside us.
+    dead = [scratch / f"e3d-{k}.4100_0.aaaaaa" for k in ("bin", "xdg", "pstore", "work")]
+    old_restart = [scratch / f"e3d-{k}.4242_0.bbbbbb" for k in ("bin", "xdg", "pstore", "work")]
+    live_peer = [scratch / f"e3d-{k}.4300_0.cccccc" for k in ("bin", "xdg", "pstore", "work")]
+    for d in dead + old_restart + live_peer:
+        d.mkdir()
+        ro = d / "layer"
+        ro.mkdir()
+        (ro / "file").write_text("x")
+        ro.chmod(0o500)
+
+    squeue = cluster["tmp"] / "stubs" / "squeue"
+    squeue.write_text("#!/bin/bash\nprintf '4242\\n4300\\n'\n")
+    squeue.chmod(0o755)
+
+    r = _run(cluster, ROOT / "slurm" / job, SLURM_JOB_ID="4242", SLURM_RESTART_COUNT="1")
+    assert r.returncode == 0, r.stdout + r.stderr
+
+    for d in dead + old_restart:
+        assert not d.exists(), f"{d.name} should have been swept"
+    for d in live_peer:
+        assert d.exists(), f"{d.name} belongs to a running sibling job and must stay"
+        for child in d.iterdir():
+            child.chmod(0o700)
+
+    podman_lines = [c for c in _calls(cluster) if c.startswith("podman ")]
+    assert podman_lines, _calls(cluster)
+    parts = dict(kv.split("=", 1) for kv in podman_lines[-1].split()[1:])
+    xdg, pstore = pathlib.Path(parts["xdg"]), pathlib.Path(parts["pstore"])
+    assert xdg.parent == scratch and xdg.name.startswith("e3d-xdg.4242_1.")
+    assert pstore.parent == scratch and pstore.name.startswith("e3d-pstore.4242_1.")
+    run_argv = shlex.split(_e3d(cluster)[-1].split(" | ")[0])
+    work = pathlib.Path(run_argv[run_argv.index("--work") + 1])
+    assert work.parent == scratch and work.name.startswith("e3d-work.4242_1.")
 
 
 @pytest.mark.parametrize("job,name", JOBS)
