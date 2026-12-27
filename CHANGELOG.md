@@ -8,6 +8,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.71] - 2026-12-26
+
+### Changed
+
+- **The thermal recipe is `surf-1008/rad6R0P2-fft-v3` and the MRT recipe `mrt-1008/rad6R0P2-solarcal-v2`.** Eddy3D traced the
+  sky and the coarse sun it subtracts from it on different rays, so single hours carried about
+  190 W/m² of sampling noise in a sensor's worst hour; it now uses the same rays (Eddy3D commit
+  90c3db216). `scripts/admit_thermal.py` and `scripts/admit_mrt.py` post the new versions, and v2
+  joins the withdrawn ones. Production held no case of either old version (docs/thermal.md, "Versions").
+
 ## [0.49.70] - 2026-12-25
 
 ### Added

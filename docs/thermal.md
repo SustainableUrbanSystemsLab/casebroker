@@ -3,8 +3,8 @@
 A second kind of case. The broker's job is the same, but the case is not a CFD
 job. Its decisions were made on 2026-09-26 and are listed below. Changing any of
 them makes a different training set, which means a new recipe **version**
-(`…-v3` next), never an edit to this one. The current version is **v2**; what
-changed from v1, and why v1 is withdrawn, is under [Versions](#versions).
+(`…-v4` next), never an edit to this one. The current version is **v3**; what
+changed from v1 and v2, and why they are withdrawn, is under [Versions](#versions).
 
 ## What a case computes
 
@@ -19,14 +19,14 @@ Radiance itself computes no temperatures. The recipe's physics is the admittance
 
 | | |
 | --- | --- |
-| **Recipe** | `surf-1008/rad6R0P2-fft-v2` |
+| **Recipe** | `surf-1008/rad6R0P2-fft-v3` |
 | **Sensors** | Ground at 2 m, on the wind campaign's pedestrian lattice and seated on the terrain; roofs and facades at 4 m. Each faces along its surface normal, 5 cm off the surface. Points inside another building (the GBA prisms are not unioned) are dropped, and so is ground under water or snow. |
 | **Materials** | `worldcover-v1`, below. Buildings keep 22 °C behind the wall; ground assemblies use the EPW's annual mean air temperature at depth. |
 | **Trees** | The canopy crowns are a Radiance `trans` material: each face reflects 0.15 and transmits 0.45, diffusely, so about 0.2 gets through a crown's two faces. |
 | **Sky view** | Each sensor's, read off its chunk's own direct-only sky trace: open ground 1, an open wall ½. It sets the long-wave exchange. |
 | **Weather** | The nearest TMYx EPW in Eddy3D's climate catalogue, chosen when the case is admitted. |
 | **Radiance** | rad6R0P2, Standard preset (`-ab 3 -ad 2000 -lw 1e-4`). The container image is used where a container engine answers; otherwise native Windows (the pinned zip plus Git Bash). Each case records which it used. |
-| **Sky** | Three `gendaymtx` matrices from the EPW's daylight hours: the sky `-m 1 -O1` (Perez sky and sun, for the indirect pass), the direct sky `-m 1 -O1 -d` (sun only, subtracted), and the sun `-5 0.533 -m 4 -O1 -d` (2,305 suns of 0.533°, **sun only**). Each case records the three flag strings. |
+| **Sky** | Three `gendaymtx` matrices from the EPW's daylight hours: the sky `-m 1 -O1` (Perez sky and sun, for the indirect pass), the direct sky `-m 1 -O1 -d` (sun only, subtracted: its trace and the sky's use the same rays), and the sun `-5 0.533 -m 4 -O1 -d` (2,305 suns of 0.533°, **sun only**). Each case records the three flag strings. |
 | **Priority** | 200, so wind cases lease first. |
 
 ### Materials: `worldcover-v1`
@@ -45,7 +45,7 @@ Radiance and the solver agree on what it absorbs.
 
 ## The spec
 
-`POST /v1/cases`, `recipe: "surf-1008/rad6R0P2-fft-v2"`, and in `spec`:
+`POST /v1/cases`, `recipe: "surf-1008/rad6R0P2-fft-v3"`, and in `spec`:
 
 | key | |
 | --- | --- |
@@ -141,8 +141,22 @@ it is never handed another version's case.
 
 | recipe | status | |
 | --- | --- | --- |
-| `surf-1008/rad6R0P2-fft-v2` | **current**, from 2026-09-29 | The sun matrix is sun-only (`gendaymtx … -d`). Eddy3D PR #960. |
+| `surf-1008/rad6R0P2-fft-v3` | **current**, from 2026-12-26 | The sky and the coarse sun subtracted from it are traced on the same rays. Eddy3D commit 90c3db216. |
+| `surf-1008/rad6R0P2-fft-v2` | **withdrawn** 2026-12-26, production held none | The sun matrix is sun-only (`gendaymtx … -d`, Eddy3D PR #960), but those two traces used different rays. |
 | `surf-1008/rad6R0P2-fft-v1` | **withdrawn** 2026-09-29, never admitted | The sun matrix carried the whole Perez sky as well as the sun. |
+
+**Why v2 is withdrawn.** The chain subtracts the coarse direct sun from the full
+sky (below). v2 traced the two in separate Radiance runs, each on its own random
+rays, so the coarse sun left its sampling noise behind instead of cancelling: at
+the Standard preset about 190 W/m² in a sensor's worst hour (the median over
+sensors), in every run. Annual averages were right, single hours were not, and
+this recipe archives single hours. v3 traces both on the same rays.
+
+**What happened to v2.** Nothing needed to. On 2026-12-26 the production broker
+held no v2 case in any state, although its whole fleet declared the recipe. An
+Eddy3D build with the v3 change declares v3 only and hands a v2 case back. A node
+on an older build declares v2 and is never handed a v3 case, so v3 cases wait
+until the fleet's target is a build that knows them ([releases](releases.md)).
 
 **Why v1 is withdrawn.** The DDS chain adds each sensor's direct sun, traced
 against the fine sun matrix, to its sky, traced against the full sky with the
@@ -157,5 +171,5 @@ held no v1 case in any state (admitted, leased or done), and no worker had ever
 declared the recipe: the fleet's builds predate the thermal runner. An Eddy3D
 build with the v2 change declares v2 only and hands a v1 case back untouched,
 with the reason. An older build that declares v1 keeps its declaration, and
-`scripts/admit_thermal.py` refuses to post v2 while any v1 case is still pending
-or leased, so the two are never produced side by side.
+`scripts/admit_thermal.py` refuses to post while any case of a withdrawn version is
+still pending or leased, so two versions are never produced side by side.

@@ -5,7 +5,7 @@ job nor a surface-temperature job, but is built ON one: it reads the site's
 finished surface-temperature case ([thermal.md](thermal.md)) for the long-wave
 half of the answer. Its decisions were made on 2026-10-10 and are listed below.
 Changing any of them makes a different training set, which means a new recipe
-**version** (`…-v2` next), never an edit to this one.
+**version** (`…-v3` next), never an edit to this one.
 
 ## What a case computes
 
@@ -15,13 +15,13 @@ terrain, over the ±504 m core, for a whole year:
 
 1. **Geometry.** The same site build as the wind and thermal campaigns: GBA buildings, the GEDTM30 terrain, WorldCover ground zones, and the Meta/WRI canopy.
 2. **Short-wave.** Radiance (the same DDS chain as the thermal recipe, the same scene and materials) gives each point's hourly irradiance on an **upward-facing horizontal plane**, total and direct. Eddy3D's SolarCal (ASHRAE 55 Appendix C, standing posture, facing unknown) turns that into a solar ΔMRT: the beam is converted back to direct-normal by the sun's altitude and projected by the body's own area fraction, never by a sensor plane (Eddy3D org discussion #91); the diffuse half the body sees; and a ground-reflected share from the horizontal total at reflectance 0.2.
-3. **Long-wave.** 400 rays from each point, evenly over the sphere, traced against the site in plain C#. A ray that leaves the site meets the **sky**, at the temperature the EPW's horizontal infrared gives (`(IR / σ)^¼`). One that meets a crown meets **air** at the EPW's dry-bulb temperature. One that meets ground, a roof or a facade meets that surface's hourly temperature: the nearest sensor of that kind in the site's finished `surf-1008/rad6R0P2-fft-v2` archive (`t_surface.npy`). The long-wave MRT is the fourth root of the view-weighted sum of the fourth powers.
+3. **Long-wave.** 400 rays from each point, evenly over the sphere, traced against the site in plain C#. A ray that leaves the site meets the **sky**, at the temperature the EPW's horizontal infrared gives (`(IR / σ)^¼`). One that meets a crown meets **air** at the EPW's dry-bulb temperature. One that meets ground, a roof or a facade meets that surface's hourly temperature: the nearest sensor of that kind in the site's finished `surf-1008/rad6R0P2-fft-v3` archive (`t_surface.npy`). The long-wave MRT is the fourth root of the view-weighted sum of the fourth powers.
 4. **MRT** = long-wave MRT + solar ΔMRT. At night, the long-wave MRT alone.
 
 | | |
 | --- | --- |
-| **Recipe** | `mrt-1008/rad6R0P2-solarcal-v1` |
-| **Needs** | The site's `surf-1008/rad6R0P2-fft-v2` case, **done**. The broker never leases an MRT case before it is (`needs`, below). |
+| **Recipe** | `mrt-1008/rad6R0P2-solarcal-v2` |
+| **Needs** | The site's `surf-1008/rad6R0P2-fft-v3` case, **done**. The broker never leases an MRT case before it is (`needs`, below). |
 | **Sensors** | The wind campaign's pedestrian lattice: cell centres −503, −501, … 503 m, 2 m apart, 1.75 m above the terrain, 504 × 504 = 254,016 points less those under a footprint or over water or snow (the ground the thermal recipe does not sense). Each faces up. |
 | **Body** | SolarCal standing, facing unknown (azimuth-averaged projected area), absorptivity 0.7, ground reflectance 0.2. |
 | **Rays** | 400 per point, a Fibonacci sphere, the same set for every point. Sky, crown and each sensed surface weighted by the share of rays that reach it. |
@@ -32,7 +32,7 @@ terrain, over the ±504 m core, for a whole year:
 
 ## The spec
 
-`POST /v1/cases`, `recipe: "mrt-1008/rad6R0P2-solarcal-v1"`, with
+`POST /v1/cases`, `recipe: "mrt-1008/rad6R0P2-solarcal-v2"`, with
 **`needs: "<surf case id>"`** beside the spec, and in `spec`:
 
 | key | |
@@ -138,4 +138,5 @@ both need Radiance.
 
 | recipe | status | |
 | --- | --- | --- |
-| `mrt-1008/rad6R0P2-solarcal-v1` | **current**, from 2026-10-10 | Defined against `surf-1008/rad6R0P2-fft-v2`. A new surface-temperature version is a new MRT version too: its long-wave input changes. |
+| `mrt-1008/rad6R0P2-solarcal-v2` | **current**, from 2026-12-26 | Defined against `surf-1008/rad6R0P2-fft-v3`, and its own short-wave trace has the same correction ([thermal](thermal.md#versions)). A new surface-temperature version is a new MRT version too: its long-wave input changes. |
+| `mrt-1008/rad6R0P2-solarcal-v1` | **withdrawn** 2026-12-26, production held none | Defined against `surf-1008/rad6R0P2-fft-v2`. |

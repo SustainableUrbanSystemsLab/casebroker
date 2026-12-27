@@ -314,7 +314,7 @@ under the cap. Set `E3D_MAX_DONE_GB` in the login node's environment to change i
 off. Before a semester purge, `slurm/upload_done.sbatch` and `casebroker custody --under` remain the
 check that nothing is left only there.
 
-**The thermal recipe on PACE.** A node declares `surf-1008/rad6R0P2-fft-v2`
+**The thermal recipe on PACE.** A node declares `surf-1008/rad6R0P2-fft-v3`
 (casebroker `docs/thermal.md`) only where Radiance answers. On PACE that is the
 `docker.io/pkastner/radiance-energyplus` image through the podman shim, which E3D
 pulls when the node starts (multi-GB, again every job: the store is on node-local
@@ -323,7 +323,7 @@ OpenFOAM image). Before it pulls, E3D asks the engine `info` with a 5 s budget,
 and a cold rootless store can take longer than that the first time; the node
 then starts without the recipe for the whole shift and says so. Both sbatch
 files warm podman first for that reason. The job log says what happened, right
-after the sync lines: *declares the thermal recipe surf-1008/rad6R0P2-fft-v2*,
+after the sync lines: *declares the thermal recipe surf-1008/rad6R0P2-fft-v3*,
 or *does not declare the thermal recipe …: <why>*. The dashboard's Recipes
 column (workers table) shows the same per worker, and the line above the table
 counts how many of the fleet declare each queued recipe.

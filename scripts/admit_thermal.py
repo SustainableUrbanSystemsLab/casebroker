@@ -41,11 +41,11 @@ import urllib.request
 from collections import defaultdict
 from typing import Any, Callable, Iterable
 
-RECIPE = "surf-1008/rad6R0P2-fft-v2"
+RECIPE = "surf-1008/rad6R0P2-fft-v3"
 # Earlier versions of the recipe, each a different training set (docs/thermal.md, "Versions").
 # Never posted again, and never produced beside RECIPE: a node on an older build still declares
 # one, so while a case of it is pending or leased that node keeps archiving it.
-WITHDRAWN = ("surf-1008/rad6R0P2-fft-v1",)
+WITHDRAWN = ("surf-1008/rad6R0P2-fft-v1", "surf-1008/rad6R0P2-fft-v2")
 # Newest first: a site moved v4 -> v6 (POST /v1/cases/respec) holds both, and its wind case is the v6 one.
 # v7 and v8 were never admitted; v9 (v8 with the core ground zones at level 4) is the next wind recipe.
 WIND_RECIPES = ("cyl-1008/of12-v9", "cyl-1008/of12-v8", "cyl-1008/of12-v7", "cyl-1008/of12-v6", "cyl-1008/of12-v5", "cyl-1008/of12-v4")
