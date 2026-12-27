@@ -8,6 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.73] - 2026-12-27
+
+### Changed
+
+- **A case gets up to 5 broken-engine refunds, not 3 (`ENGINE_REFUNDS_MAX`).** A container engine that
+  cannot start or finish a container (exit codes 125–127) says nothing about the case, so it may meet
+  five such nodes before a failure is charged to it.
+
 ## [0.49.72] - 2026-12-27
 
 ### Fixed
