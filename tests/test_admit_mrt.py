@@ -12,9 +12,16 @@ import pathlib
 import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-_spec = importlib.util.spec_from_file_location("admit_mrt", ROOT / "scripts" / "admit_mrt.py")
-admit = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(admit)
+
+
+def _script(name: str):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+admit = _script("admit_mrt")
 
 WEATHER = {"key": "USA_GA_x_TMYx", "url": "https://climate.onebuilding.org/x.zip", "distance_km": 12.74}
 
@@ -27,8 +34,14 @@ def surf(i: int, state: str = "done", recipe: str = admit.SURF_RECIPE, weather: 
             "city_cluster": "atlanta", "spec": spec}
 
 
+def test_the_script_posts_v2_on_the_surface_version_admit_thermal_posts():
+    # A new surface version left out here would find no finished surface case, and post nothing.
+    assert admit.RECIPE == "mrt-1008/rad6R0P2-solarcal-v2"
+    assert admit.SURF_RECIPE == _script("admit_thermal").RECIPE
+
+
 def test_only_finished_surface_cases_of_the_pinned_version_are_proposed_in_a_stable_order():
-    cases = [surf(3), surf(1), surf(2, state="pending"), surf(4, recipe="surf-1008/rad6R0P2-fft-v1")]
+    cases = [surf(3), surf(1), surf(2, state="pending"), surf(4, recipe="surf-1008/rad6R0P2-fft-v2")]
     assert [c["case_id"] for c in admit.done_surface_cases(cases)] == ["v2-surf000000000001", "v2-surf000000000003"]
 
 

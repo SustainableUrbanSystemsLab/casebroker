@@ -137,7 +137,7 @@ def test_the_canopy_model_follows_the_recipe():
         assert footprints.chm_model_for(recipe)[0] == "meta-wri-chm-v2", recipe
         assert footprints.drops_crowns_under_buildings(recipe), recipe
     for recipe in ("cyl-1008/of12-v6", "cyl-1008/of12-v5", "cyl-1008/of12-v4",
-                   "surf-1008/rad6R0P2-fft-v2", "mrt-1008/rad6R0P2-solarcal-v1", None):
+                   "surf-1008/rad6R0P2-fft-v3", "mrt-1008/rad6R0P2-solarcal-v2", None):
         assert footprints.chm_model_for(recipe)[0] == "meta-wri-chm-v1", recipe
         assert not footprints.drops_crowns_under_buildings(recipe), recipe
 
