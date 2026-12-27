@@ -2816,7 +2816,7 @@ _ENGINE_BROKEN = re.compile(
     r'"--platform" is only supported on a Docker daemon'
     r"|Container command failed with exit code 12[567]\b"
 )
-ENGINE_REFUNDS_MAX = 3
+ENGINE_REFUNDS_MAX = 5
 
 
 def _engine_refund(conn, case_id: str, error: str) -> bool:
