@@ -185,7 +185,7 @@
     background: var(--bg);
     color: var(--text-primary);
     font-family: var(--font-sans);
-    font-size: 13.5px;
+    font-size: 13px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     min-height: 100vh;
@@ -224,7 +224,7 @@
   }
   .brand-title {
     margin: 0;
-    font-size: 16px;
+    font-size: 17px;
     font-weight: 700;
     letter-spacing: -0.01em;
     display: flex;
@@ -241,12 +241,12 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    font-size: 12.5px;
+    font-size: 13px;
   }
   .conn-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     color: var(--text-secondary);
     font-weight: 500;
   }
@@ -293,11 +293,11 @@
      still names the build), the pill down to its dot, the icons tight. */
   @media (max-width: 640px) {
     .hide-sm, .brand-badge, #connText { display: none !important; }
-    .header-inner { padding: 6px 12px; gap: 8px; flex-wrap: nowrap; }
-    .brand-title { font-size: 15px; white-space: nowrap; }
-    .header-meta { gap: 6px; }
-    .conn-pill { padding: 6px; }
-    .header-actions { gap: 2px; }
+    .header-inner { padding: 8px 12px; gap: 8px; flex-wrap: nowrap; }
+    .brand-title { font-size: 17px; white-space: nowrap; }
+    .header-meta { gap: 8px; }
+    .conn-pill { padding: 8px; }
+    .header-actions { gap: 4px; }
   }
 
   /* The header's actions are words; a phone has room for their icons only. */
@@ -312,13 +312,13 @@
     max-width: 1560px;
     width: 100%;
     margin: 0 auto;
-    padding: 24px 20px 60px;
+    padding: 24px 24px 40px;
     flex: 1;
   }
 
   /* Panels / Cards */
   .panel {
-    margin-bottom: 44px;
+    margin-bottom: 40px;
   }
   .panel-header {
     min-height: 30px;   /* a button arriving in it moves nothing */
@@ -327,7 +327,7 @@
     justify-content: space-between;
     margin-bottom: 16px;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 8px;
   }
   .panel-title-group {
     display: flex;
@@ -340,11 +340,11 @@
     margin: 0;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .panel-subtitle {
     color: var(--text-muted);
-    font-size: 12.5px;
+    font-size: 13px;
   }
 
   /* Alerts / Notices */
@@ -352,22 +352,22 @@
     background: var(--bad-light);
     color: var(--bad);
     border: 1px solid var(--bad);
-    border-radius: 10px;
+    border-radius: 8px;
     padding: 12px 16px;
-    margin-bottom: 20px;
+    margin-bottom: 24px;
     font-size: 13px;
     font-weight: 500;
     display: none;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
   .notice-banner {
     background: var(--info-light);
     color: var(--info);
     border: 1px solid var(--info);
-    border-radius: 10px;
+    border-radius: 8px;
     padding: 12px 16px;
-    margin-bottom: 20px;
+    margin-bottom: 24px;
     font-size: 13px;
     display: none;
     align-items: center;
@@ -378,9 +378,9 @@
     background: var(--warn-light);
     color: var(--warn);
     border: 1px solid var(--warn);
-    border-radius: 10px;
-    padding: 10px 14px;
-    font-size: 12.5px;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
     font-weight: 500;
     display: inline-flex;
     align-items: center;
@@ -392,7 +392,7 @@
   .field {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     flex: 1;
     min-width: 220px;
   }
@@ -402,7 +402,7 @@
     color: var(--text-secondary);
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .label-hint {
     font-size: 11px;
@@ -411,8 +411,8 @@
   }
   input[type=text], input[type=password], select {
     font-family: inherit;
-    font-size: 13.5px;
-    padding: 9px 12px;
+    font-size: 13px;
+    padding: 8px 12px;
     border-radius: 8px;
     border: 1px solid var(--border);
     background: var(--surface-elevated);
@@ -437,7 +437,7 @@
     font-family: inherit;
     font-size: 13px;
     font-weight: 600;
-    padding: 9px 16px;
+    padding: 8px 16px;
     border-radius: 8px;
     border: 1px solid var(--btn-border);
     background: var(--btn-bg);
@@ -446,7 +446,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 8px;
     transition: all 0.15s ease;
     white-space: nowrap;
   }
@@ -478,12 +478,18 @@
     border-color: transparent;
     background: transparent;
     color: var(--text-secondary);
-    padding: 6px 10px;
+    padding: 8px 8px;
   }
   button.subtle:hover {
     background: var(--surface-elevated);
     color: var(--text-primary);
   }
+  /* Two control heights: 36px, and 28px inside a row, a toolbar or a panel head.
+     Buttons that are really text, tabs or icons opt out. */
+  button, input[type=text], input[type=password], select { height: 36px; padding-top: 0; padding-bottom: 0; }
+  td button, td select, .att-item button, .panel-header button, .wf-wrap button, .campaign-side button,
+  #copyRoLink, #editConnection, #recipeScope, select.rs-dir { height: 28px; padding-top: 0; padding-bottom: 0; }
+  button.copy-btn, button.chip, button.rs-key, button.drawer-tab { height: auto; }
   button.icon-btn {
     padding: 8px;
     border-radius: 8px;
@@ -494,14 +500,14 @@
   .broker-static {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-height: 38px;
     padding: 8px 12px;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 8px;
     background: var(--surface-elevated);
     font-family: var(--font-mono);
-    font-size: 12.5px;
+    font-size: 13px;
     color: var(--text-secondary);
   }
   .broker-static #brokerDisplay {
@@ -515,7 +521,7 @@
     color: var(--primary);
     text-decoration: none;
     cursor: pointer;
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 500;
     transition: color 0.15s ease;
   }
@@ -565,66 +571,66 @@
   }
   .drawer-resize:focus-visible { outline: none; }
   @media (max-width: 640px) { .drawer-resize { display: none; } }
-  .notify-events { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; }
-  .notify-events label { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 500; cursor: pointer; }
+  .notify-events { display: flex; flex-wrap: wrap; gap: 8px 12px; font-size: 13px; }
+  .notify-events label { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; cursor: pointer; }
   /* Push kinds carry a line each on what they mean, so they stack. */
-  .push-events { flex-direction: column; flex-wrap: nowrap; gap: 5px; }
+  .push-events { flex-direction: column; flex-wrap: nowrap; gap: 4px; }
   .push-events label { align-items: baseline; }
   .push-events label.off { opacity: 0.5; cursor: default; }
   .push-events .label-hint { font-weight: 400; }
   .storage-total { font-size: 28px; font-weight: 700; letter-spacing: -0.01em; }
-  .storage-sub { color: var(--text-secondary); font-size: 12.5px; margin-top: 2px; }
+  .storage-sub { color: var(--text-secondary); font-size: 13px; margin-top: 2px; }
   .storage-meter { height: 8px; border-radius: 4px; background: var(--surface-hover);
                    overflow: hidden; margin: 12px 0 4px; }
   .storage-meter > span { display: block; height: 100%; background: var(--brand); }
   .storage-meter.warn > span { background: #d97706; }
   .storage-meter.full > span { background: #dc2626; }
   /* Worker drawer: the cases one machine took (GET /v1/workers/{id}/cases). */
-  #workerBody table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 12px; }
-  #workerBody th, #workerBody td { text-align: left; padding: 5px 8px 5px 0; vertical-align: top;
+  #workerBody table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+  #workerBody th, #workerBody td { text-align: left; padding: 4px 8px 4px 0; vertical-align: top;
                                    border-bottom: 1px solid var(--border-subtle); }
   #workerBody .w-err { max-width: 340px; overflow-wrap: anywhere; color: var(--text-secondary); }
-  .w-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .w-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .w-filters button[aria-pressed="true"] { background: var(--primary-light); border-color: var(--primary); }
-  .w-pager { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--text-secondary); font-size: 12.5px; }
-  .storage-bar { height: 4px; border-radius: 2px; background: var(--brand); opacity: 0.55; min-width: 1px; }
-  #storageBody table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 18px; }
-  #storageBody th, #storageBody td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border);
+  .w-pager { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--text-secondary); font-size: 13px; }
+  .storage-bar { height: 4px; border-radius: 4px; background: var(--brand); opacity: 0.55; min-width: 1px; }
+  #storageBody table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 16px; }
+  #storageBody th, #storageBody td { text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--border);
                                      vertical-align: top; }
   #storageBody td.num, #storageBody th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  #storageBody .note { color: var(--text-muted); font-size: 11.5px; margin-top: 2px; }
+  #storageBody .note { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
   @media (prefers-reduced-motion: reduce) {
     .drawer, .drawer-scrim { transition: none; }
   }
   .drawer-head {
-    display: flex; align-items: center; gap: 10px;
-    padding: 16px 20px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+    padding: 16px 24px; border-bottom: 1px solid var(--border);
   }
   .drawer-head h2 {
     margin: 0; font-size: 17px; font-weight: 600;
   }
   .drawer-tabs {
-    display: flex; gap: 2px; padding: 10px 14px 0;
+    display: flex; padding: 8px 16px 0;
     border-bottom: 1px solid var(--border); flex-wrap: wrap;
   }
   .drawer-tab {
     appearance: none; border: 0; background: none; cursor: pointer;
-    font: inherit; font-size: 12.5px; font-weight: 600;
+    font: inherit; font-size: 13px; font-weight: 600;
     color: var(--text-muted);
-    padding: 8px 12px; border-radius: 6px 6px 0 0;
+    padding: 8px; border-radius: 8px 8px 0 0;
     border-bottom: 2px solid transparent;
   }
   .drawer-tab:hover { color: var(--text-primary); background: var(--surface-hover); }
   .drawer-tab[aria-selected="true"] { color: var(--brand); border-bottom-color: var(--brand); }
-  .drawer-body { overflow-y: auto; flex: 1; padding: 18px 20px 28px; }
+  .drawer-body { overflow-y: auto; flex: 1; padding: 16px 24px 24px; }
+  .drawer-body h2 { margin: 0; font-size: 17px; font-weight: 600; }
   .drawer-body .panel { margin: 0; }
-  .drawer-body .panel h2 { font-size: 15px; }
   /* A title and its subtitle sit side by side on the wide page; at drawer width
      that leaves the heading wrapping in a narrow column with the sentence beside
      it. The header itself stays flex, so "signed in as ..." keeps its
      margin-left:auto. */
-  .drawer-body .panel-title-group { flex-direction: column; align-items: flex-start; gap: 3px; }
-  .drawer-section + .drawer-section { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border-subtle); }
+  .drawer-body .panel-title-group { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .drawer-section + .drawer-section { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border-subtle); }
 
   /* -- The first-run wizard ---------------------------------------------------
      docs/operations.md's "First run", answered from live state rather than
@@ -643,14 +649,14 @@
   .wiz-step.done .wiz-mark { background: var(--accent); border-color: var(--accent); color: #ffffff; }
   .wiz-step.current .wiz-mark { border-color: var(--brand); color: var(--brand); box-shadow: 0 0 0 3px var(--ring); }
   .wiz-main { flex: 1; min-width: 0; }
-  .wiz-title { font-weight: 600; font-size: 13.5px; color: var(--text-primary); }
+  .wiz-title { font-weight: 600; font-size: 13px; color: var(--text-primary); }
   .wiz-step.pending .wiz-title { color: var(--text-muted); }
-  .wiz-note { font-size: 12.5px; color: var(--text-muted); margin-top: 3px; }
+  .wiz-note { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
   .wiz-db { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); word-break: break-all; }
-  .wiz-act { margin-top: 10px; }
+  .wiz-act { margin-top: 8px; }
   .wiz-all-done {
-    display: flex; align-items: center; gap: 10px;
-    padding: 12px 14px; border-radius: 8px; margin-bottom: 4px;
+    display: flex; align-items: center; gap: 8px;
+    padding: 12px 12px; border-radius: 8px; margin-bottom: 4px;
     background: var(--accent-light); color: var(--accent);
     font-weight: 600; font-size: 13px;
   }
@@ -664,15 +670,15 @@
   }
 
   .connected-bar {
-    display: flex; align-items: center; gap: 10px; margin-top: 4px;
-    padding: 10px 14px; border-radius: 6px;
+    display: flex; align-items: center; gap: 8px; margin-top: 4px;
+    padding: 8px 12px; border-radius: 8px;
     background: var(--surface-elevated); border: 1px solid var(--border);
   }
   .connected-bar .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
-  .connected-bar .lbl { color: var(--text-primary); font-weight: 600; font-size: 0.85rem; }
+  .connected-bar .lbl { color: var(--text-primary); font-weight: 600; font-size: 13px; }
   .conn-db {
     color: var(--text-secondary);
-    font-size: 0.82rem;
+    font-size: 12px;
     font-family: var(--font-mono);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -680,23 +686,23 @@
   }
   .num.alert { color: var(--bad); }
 
-  .fleet-queue { display: flex; flex-wrap: wrap; gap: 10px 36px; margin-bottom: 14px; }
+  .fleet-queue { display: flex; flex-wrap: wrap; gap: 8px 40px; margin-bottom: 12px; }
   .fleet-card { font-size: 13px; }
-  .fleet-card .fc-name { font-weight: 600; display: flex; align-items: baseline; gap: 10px; }
+  .fleet-card .fc-name { font-weight: 600; display: flex; align-items: baseline; gap: 8px; }
   .fleet-card .fc-open {
     all: unset; cursor: pointer; font: inherit;
     border-bottom: 1px dotted currentColor;
   }
   .fleet-card .fc-open:hover { color: var(--primary); }
-  .fleet-card .fc-open:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
-  .fleet-card .fc-right { display: inline-flex; align-items: center; gap: 6px; }
+  .fleet-card .fc-open:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+  .fleet-card .fc-right { display: inline-flex; align-items: center; gap: 8px; }
   .fleet-card .fc-dismiss {
-    all: unset; cursor: pointer; font-size: 13px; line-height: 1; padding: 0 3px;
-    border-radius: 3px; color: var(--text-muted);
+    all: unset; cursor: pointer; font-size: 13px; line-height: 1; padding: 0 4px;
+    border-radius: 4px; color: var(--text-muted);
   }
   .fleet-card .fc-dismiss:hover { color: var(--bad); background: var(--surface-hover, rgba(127,127,127,0.15)); }
   .fleet-card .fc-dismiss:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-  .fleet-card .fc-nums { display: flex; gap: 14px; align-items: baseline; }
+  .fleet-card .fc-nums { display: flex; gap: 12px; align-items: baseline; }
   .fleet-card .fc-n { font-weight: 600; font-variant-numeric: tabular-nums; }
   .fleet-card .fc-lbl { color: var(--text-secondary); margin-left: 4px; }
   .fleet-card .fc-age { font-size: 12px; font-weight: 400; }
@@ -709,21 +715,21 @@
      directly under them, and the legend under that. Beside the views the legend took
      a third of the width and held each drawing to 300 px. */
   .geo-fig { display: flex; flex-direction: column; gap: 12px; }
-  .geo-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .geo-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   /* Three across, sharing the width; two and then one as the panel narrows, so a
      phone shows each at its full width. */
-  .geo-views { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
-  .geo-caption { font-size: 11.5px; line-height: 1.5; color: var(--text-muted); }
+  .geo-views { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .geo-caption { font-size: 12px; line-height: 1.5; color: var(--text-muted); }
   /* Each drawing fills its column. They are square (S = ISO = EW = EH), and the zoom
      maps the pointer through the drawn size, so scaling them changes nothing else. */
   .geo-fig svg.geo-zoom { display: block; width: 100%; height: auto; aspect-ratio: 1 / 1;
-                          background: var(--surface-elevated); border: 1px solid var(--border); border-radius: 6px; }
+                          background: var(--surface-elevated); border: 1px solid var(--border); border-radius: 8px; }
   .geo-views > .skel-block { width: 100% !important; height: auto !important; aspect-ratio: 1 / 1; }
   /* One view: its drawing, and the zoom buttons over its top-right corner. */
   .geo-view { position: relative; min-width: 0; line-height: 0; }
   .geo-ctl { position: absolute; top: 6px; right: 6px; display: flex; flex-direction: column; gap: 4px; }
-  .geo-btn { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; cursor: pointer;
-             border: 1px solid var(--border); border-radius: 5px; background: var(--surface);
+  .geo-btn { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; cursor: pointer;
+             border: 1px solid var(--border); border-radius: 4px; background: var(--surface);
              color: var(--text-secondary); opacity: 0.92; }
   .geo-btn:hover:not(:disabled) { color: var(--text); background: var(--surface-hover); opacity: 1; }
   .geo-btn:disabled { opacity: 0.35; cursor: default; }
@@ -733,59 +739,59 @@
      outline at 8x is a thick band hiding the building it outlines. */
   .geo-fig svg.geo-zoom * { vector-effect: non-scaling-stroke; }
   /* Under the views, in two columns where two fit; an entry is never split between them. */
-  .geo-legend { font-size: 12px; color: var(--text-secondary); line-height: 1.9; columns: 340px 2; column-gap: 32px; }
+  .geo-legend { font-size: 12px; color: var(--text-secondary); line-height: 1.9; columns: 340px 2; column-gap: 40px; }
   .geo-legend > * { break-inside: avoid; }
-  .geo-swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
-  .geo-note { font-size: 11.5px; color: var(--text-muted); margin-top: 8px; max-width: 46ch; }
+  .geo-swatch { display: inline-block; width: 11px; height: 11px; border-radius: 4px; vertical-align: -1px; margin-right: 8px; }
+  .geo-note { font-size: 12px; color: var(--text-muted); margin-top: 8px; max-width: 46ch; }
 
   /* -- Wind at pedestrian height (the .wfld viewer) ------------------------- */
   .wf-wrap { min-height: 40px; outline: none; }
-  .wf-wrap.wf-drop { box-shadow: 0 0 0 2px var(--ring); border-radius: 6px; }
-  .wf-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 10px; }
-  .wf-dir { display: flex; align-items: center; gap: 6px; }
+  .wf-wrap.wf-drop { box-shadow: 0 0 0 2px var(--ring); border-radius: 8px; }
+  .wf-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; }
+  .wf-dir { display: flex; align-items: center; gap: 8px; }
   .wf-dir button { min-width: 30px; justify-content: center; }
   .wf-dir input[type=range] { width: 180px; }
-  .wf-dirlabel { font-variant-numeric: tabular-nums; font-size: 12.5px; min-width: 15ch; color: var(--text-primary); }
-  .wf-seg { display: inline-flex; border: 1px solid var(--btn-border); border-radius: 6px; overflow: hidden; }
-  .wf-seg button { border: 0; border-radius: 0; background: var(--btn-bg); font-size: 12px; padding: 4px 10px; }
+  .wf-dirlabel { font-variant-numeric: tabular-nums; font-size: 13px; min-width: 15ch; color: var(--text-primary); }
+  .wf-seg { display: inline-flex; border: 1px solid var(--btn-border); border-radius: 8px; overflow: hidden; }
+  .wf-seg button { border: 0; border-radius: 0; background: var(--btn-bg); font-size: 12px; padding: 4px 8px; }
   .wf-seg button[aria-pressed="true"] { background: var(--primary-light); color: var(--primary); font-weight: 600; }
   .wf-seg button:disabled { opacity: 0.45; cursor: not-allowed; }
   .wf-fig { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
   .wf-plot { position: relative; width: min(100%, 560px); aspect-ratio: 1 / 1; }
   .wf-plot canvas { width: 100%; height: 100%; display: block; border: 1px solid var(--border);
-                    border-radius: 6px; background: var(--surface-elevated); cursor: crosshair; }
+                    border-radius: 8px; background: var(--surface-elevated); cursor: crosshair; }
   .wf-tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border);
-            box-shadow: var(--shadow); border-radius: 6px; padding: 6px 8px; font-size: 11.5px; line-height: 1.5;
+            box-shadow: var(--shadow); border-radius: 8px; padding: 8px 8px; font-size: 12px; line-height: 1.5;
             color: var(--text-primary); white-space: nowrap; font-variant-numeric: tabular-nums; display: none; z-index: 2; }
   .wf-tip .k { color: var(--text-muted); }
   .wf-side { font-size: 12px; color: var(--text-secondary); line-height: 1.6; max-width: 40ch; }
   .wf-legend { margin: 2px 0 12px; }
-  .wf-legend .wf-ramp { height: 10px; width: 220px; border-radius: 2px; border: 1px solid var(--border); }
-  .wf-legend .wf-ticks { display: flex; justify-content: space-between; width: 222px; font-size: 10.5px;
+  .wf-legend .wf-ramp { height: 10px; width: 220px; border-radius: 4px; border: 1px solid var(--border); }
+  .wf-legend .wf-ticks { display: flex; justify-content: space-between; width: 222px; font-size: 11px;
                          color: var(--text-muted); font-variant-numeric: tabular-nums; margin-top: 2px; }
-  .wf-legend .wf-ltitle { font-size: 11.5px; color: var(--text-primary); font-weight: 600; margin-bottom: 4px; }
-  .wf-note { font-size: 11.5px; color: var(--text-muted); margin-top: 8px; }
+  .wf-legend .wf-ltitle { font-size: 12px; color: var(--text-primary); font-weight: 600; margin-bottom: 4px; }
+  .wf-note { font-size: 12px; color: var(--text-muted); margin-top: 8px; }
   .wf-empty { font-size: 12px; color: var(--text-secondary); line-height: 1.6; max-width: 70ch; }
-  .wf-empty .mono, #tab-prefs .mono { font-family: var(--font-mono); font-size: 11.5px; word-break: break-all; }
+  .wf-empty .mono, #tab-prefs .mono { font-family: var(--font-mono); font-size: 12px; word-break: break-all; }
 
   /* The campaign in one line, the bar, and the counts that make it up. */
   .campaign-head {
     display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
     gap: 8px 24px; min-height: 38px;
   }
-  .campaign-now { font-size: 30px; line-height: 1.25; letter-spacing: -0.02em; color: var(--text-muted);
+  .campaign-now { font-size: 28px; line-height: 1.25; letter-spacing: -0.02em; color: var(--text-muted);
                   font-variant-numeric: tabular-nums; }
   .campaign-now b { font-weight: 600; color: var(--text-primary); }
-  .campaign-side { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; color: var(--text-secondary); }
-  .campaign-side button { padding: 6px 0; }
+  .campaign-side { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; color: var(--text-secondary); }
+  .campaign-side button { padding: 8px 0; }
   #campaignProgressBar { gap: 2px; margin: 16px 0 12px; }
-  .counts, .splits { display: flex; flex-wrap: wrap; gap: 6px 26px; font-variant-numeric: tabular-nums; }
-  .counts { font-size: 14px; color: var(--text-secondary); }
+  .counts, .splits { display: flex; flex-wrap: wrap; gap: 8px 24px; font-variant-numeric: tabular-nums; }
+  .counts { font-size: 13px; color: var(--text-secondary); }
   .counts b { font-weight: 600; color: var(--text-primary); }
   .counts .alert b { color: var(--bad); }
   .counts .stale, .counts .stale b { color: var(--text-muted); }
-  .counts i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 7px; }
-  .splits { margin-top: 10px; color: var(--text-muted); }
+  .counts i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
+  .splits { margin-top: 8px; color: var(--text-muted); }
 
   /* Needs attention: only what somebody should act on, so it is absent on a good day. */
   .attention { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); overflow: hidden; }
@@ -795,9 +801,9 @@
   .att-item + .att-item { border-top: 1px solid var(--border); }
   .att-title { font-weight: 600; }
   .att-text { color: var(--text-secondary); overflow-wrap: anywhere; }
-  .att-item button { flex: none; padding: 6px 12px; font-weight: 500; }
+  .att-item button { flex: none; padding: 8px 12px; font-weight: 500; }
   @media (max-width: 640px) {
-    .campaign-now { font-size: 25px; }
+    .campaign-now { font-size: 28px; }
     .att-item { flex-direction: column; align-items: flex-start; }
   }
 
@@ -864,7 +870,7 @@
     white-space: nowrap;
   }
   td {
-    padding: 11px 16px 11px 0;
+    padding: 12px 16px 12px 0;
     border-bottom: 1px solid var(--border);
     color: var(--text-secondary);
     vertical-align: top;
@@ -880,10 +886,10 @@
      broke over three lines and each row ran ~350px tall. Keep cells on one
      line and let .table-wrap scroll sideways; long ids truncate instead. */
   @media (max-width: 640px) {
-    .table-wrap td { white-space: nowrap; padding: 8px 10px; }
+    .table-wrap td { white-space: nowrap; padding: 8px 8px; }
     /* The expanded row is a td too: its cards inherited nowrap and ran off their edge. */
     .table-wrap .caseDetail { white-space: normal; }
-    .table-wrap th { padding: 8px 10px; }
+    .table-wrap th { padding: 8px 8px; }
     .table-wrap code.inline { display: inline-block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
     .table-wrap .chip { max-width: 160px; }
     .table-wrap .worker-unfit { white-space: normal; min-width: 180px; }
@@ -895,9 +901,9 @@
   @media (max-width: 640px) {
     #workersTable, #casesTable, #workersTable > *, #casesTable > * { display: block !important; }
     #workersHead > tr, #casesHead > tr { display: flex; overflow-x: auto; }
-    #workersHead th, #casesHead th { padding: 8px 14px 8px 0; }
+    #workersHead th, #casesHead th { padding: 8px 12px 8px 0; }
     #workersBody > tr, #casesBody > tr:not(.caseDetailRow) {
-      display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px;
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px;
       height: auto !important; padding: 12px 0; border-bottom: 1px solid var(--border);
     }
     #workersBody > tr > td, #casesBody > tr > td { padding: 0; border: 0; min-width: 0; }
@@ -931,7 +937,7 @@
     font-weight: 500;
   }
   .badge::first-letter { text-transform: uppercase; }
-  .badge + .badge { margin-left: 10px; }
+  .badge + .badge { margin-left: 8px; }
   .badge.done { color: var(--text-primary); }
   .badge.leased { color: var(--primary); }
   .badge.pending, .badge.offline { color: var(--text-muted); }
@@ -945,8 +951,8 @@
     display: inline-flex;
     align-items: center;
     padding: 2px 8px;
-    border-radius: 6px;
-    font-size: 11.5px;
+    border-radius: 4px;
+    font-size: 12px;
     font-weight: 500;
     background: var(--surface-elevated);
     border: 1px solid var(--border);
@@ -959,9 +965,10 @@
   .chip-open { cursor: pointer; font-family: inherit; }
   .chip-open:hover { color: var(--text-primary); border-color: var(--text-muted); }
   /* In a table an id, a host or a build is text; a box round each made every cell shout. */
-  .table-wrap .chip, .table-wrap code.inline { background: none; border: 0; padding: 0; font-size: 12.5px; }
+  .table-wrap .chip, .table-wrap code.inline { background: none; border: 0; padding: 0; font-size: 13px; }
   .table-wrap .chip-open { font-size: 13px; text-decoration: underline dotted; text-underline-offset: 3px; }
-  #workersTable code.inline, #workersTable .chip { white-space: nowrap; }
+  #workersTable code.inline, #workersTable .chip, #workersTable .badge { white-space: nowrap; }
+  .table-wrap .usual { color: var(--text-muted); }
   /* One line wherever there is room for it; a phone may wrap. */
   #etaText { white-space: nowrap; }
   @media (max-width: 640px) { #etaText { white-space: normal; } }
@@ -972,10 +979,10 @@
     font-size: 12px;
     background: var(--surface-elevated);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 4px;
   }
   code.inline {
-    padding: 2px 6px;
+    padding: 2px 8px;
     color: var(--text-primary);
   }
   code.inline.case-id {
@@ -992,7 +999,7 @@
   code.case-id .mt-h { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   code.case-id .mt-t { flex: none; white-space: nowrap; }
   pre {
-    padding: 12px 14px;
+    padding: 12px 12px;
     overflow-x: auto;
     max-height: 380px;
     margin: 8px 0 0;
@@ -1018,7 +1025,7 @@
   tr.caseDetailRow.closed { display: none; }
 
   .caseDetail {
-    padding: 16px 20px;
+    padding: 16px 24px;
     background: var(--surface-elevated);
   }
   /* Four cards: parameters, compute, storage, mesh & solve. Explicit column
@@ -1030,7 +1037,7 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 16px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
     /* Each card its own height: a solving case's Mesh & Solve card is the
        tallest by far, and stretching the other three to it drew three tall
        empty boxes beside it. */
@@ -1045,7 +1052,7 @@
     .detail-grid > .detail-card:nth-child(4) { grid-column: 1 / -1; }
     /* Its reports flow down two balanced columns, newspaper style, so the
        long Solve report does not leave the Mesh half empty. */
-    .ms-card { column-count: 2; column-gap: 32px; column-rule: 1px solid var(--border-subtle); }
+    .ms-card { column-count: 2; column-gap: 40px; column-rule: 1px solid var(--border-subtle); }
     .ms-card > h3 { column-span: all; }
     .ms-card .kv-list, .ms-card table, .ms-card .rs-wrap, .ms-card .ms-head { break-inside: avoid; }
   }
@@ -1059,7 +1066,7 @@
        is main's, the panel's and the wrapper's gutters, 40 the panel's own.
        The geometry below keeps the table's width, as it always had. */
     .caseDetail .detail-grid, .caseDetail .pct-card {
-      position: sticky; left: 20px; width: calc(100vw - 128px);
+      position: sticky; left: 24px; width: calc(100vw - 144px);
     }
   }
   /* Under 641 px the rows are stacked and as wide as the screen: nothing to pin. */
@@ -1069,24 +1076,24 @@
   }
 
   /* -- Mesh & Solve card ------------------------------------------------------ */
-  .ms-sec + .ms-sec { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-subtle); }
-  .ms-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .ms-sec + .ms-sec { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--border-subtle); }
+  .ms-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .ms-title { font-weight: 700; font-size: 12px; color: var(--text-primary); }
-  .ms-at { margin-left: auto; font-size: 10.5px; color: var(--text-muted); white-space: nowrap;
+  .ms-at { margin-left: auto; font-size: 11px; color: var(--text-muted); white-space: nowrap;
            overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .ms-note { font-size: 12px; color: var(--text-muted); line-height: 1.45; }
   /* Words and numbers here, not hashes: break between words ("49 k cells /
      rank"), and inside one only when it alone is wider than the card (a
      build string). The kv-list default breaks anywhere, for SHA-256s. */
   .ms-sec .kv-list dd { word-break: normal; overflow-wrap: anywhere; }
-  .ms-table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 8px; table-layout: auto; }
+  .ms-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; table-layout: auto; }
   /* Scoped under .caseDetail: `tr.caseDetailRow td` (the expanded row's own
      cell -- no padding, the well colour, a 2px rule) matches every td nested
      in the panel too, and outranks a bare `.ms-table td`. */
   .caseDetail .ms-table thead { background: none; }
-  .caseDetail .ms-table th { padding: 3px 4px; font-size: 10px; letter-spacing: 0.04em; text-align: left;
+  .caseDetail .ms-table th { padding: 4px 4px; font-size: 11px; letter-spacing: 0.04em; text-align: left;
                              border-bottom: 1px solid var(--border); }
-  .caseDetail .ms-table td { padding: 3px 4px; background: none; border-bottom: 1px solid var(--border-subtle);
+  .caseDetail .ms-table td { padding: 4px 4px; background: none; border-bottom: 1px solid var(--border-subtle);
                              color: var(--text-primary); font-family: var(--font-mono); font-size: 11px;
                              white-space: nowrap; }
   .caseDetail .ms-table th.num, .caseDetail .ms-table td.num { text-align: right; }
@@ -1099,7 +1106,7 @@
   /* A verdict: one line, never broken inside a word (the dd it sits in breaks
      anywhere, for hashes), and cut short rather than wrapped when a node sends
      a status nobody expected. */
-  .vbadge { display: inline-block; vertical-align: middle; padding: 1px 6px; border-radius: 5px; font-size: 10.5px;
+  .vbadge { display: inline-block; vertical-align: middle; padding: 1px 8px; border-radius: 4px; font-size: 11px;
             font-weight: 600; font-family: var(--font-mono); line-height: 1.5; white-space: nowrap;
             word-break: normal; max-width: 14em; overflow: hidden; text-overflow: ellipsis; }
   .vbadge.ok   { background: var(--accent-light); color: var(--accent); }
@@ -1107,25 +1114,25 @@
   .vbadge.warn { background: var(--warn-light); color: var(--warn); }
   .vbadge.info { background: var(--primary-light); color: var(--primary); }
   .vbadge.muted { background: var(--surface-elevated); color: var(--text-muted); border: 1px solid var(--border); }
-  .ms-dirbar { height: 5px; border-radius: 3px; background: var(--surface-hover); overflow: hidden; margin: 2px 0 0; }
+  .ms-dirbar { height: 5px; border-radius: 4px; background: var(--surface-hover); overflow: hidden; margin: 2px 0 0; }
   .ms-dirbar > span { display: block; height: 100%; background: var(--accent); }
-  .ms-finished { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, auto) 1fr; gap: 2px 8px;
-                 font-size: 11px; margin-top: 6px; align-items: center; }
+  .ms-finished { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, auto) 1fr; gap: 4px 8px;
+                 font-size: 11px; margin-top: 8px; align-items: center; }
   .ms-finished .mono { font-family: var(--font-mono); color: var(--text-primary); overflow: hidden;
                        text-overflow: ellipsis; white-space: nowrap; }
   .ms-finished .it { color: var(--text-muted); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .ms-sublabel { font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em;
-                 color: var(--text-muted); margin-top: 10px; }
+  .ms-sublabel { font-size: 11px; font-weight: 700; letter-spacing: 0.05em;
+                 color: var(--text-muted); margin-top: 8px; }
 
   /* -- Residual curves (the Solve card) ------------------------------------------
      One log-scale line chart per wind direction, drawn by residualSvg(). The
      controls are re-skinned because the page's bare `button` and `select` are
      sized for forms, not for a legend. */
-  .rs-head { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; margin-top: 4px; }
+  .rs-head { display: flex; align-items: center; gap: 8px 8px; flex-wrap: wrap; margin-top: 4px; }
   .rs-head .mono { font-size: 11px; color: var(--text-primary); }
-  .rs-at { margin-left: auto; font-size: 10.5px; color: var(--text-muted); white-space: nowrap;
+  .rs-at { margin-left: auto; font-size: 11px; color: var(--text-muted); white-space: nowrap;
            font-variant-numeric: tabular-nums; }
-  select.rs-dir { width: auto; max-width: 100%; padding: 2px 6px; font-size: 11px; border-radius: 6px;
+  select.rs-dir { width: auto; max-width: 100%; padding: 2px 8px; font-size: 11px; border-radius: 8px;
                   font-family: var(--font-mono); }
   .rs-svg { display: block; width: 100%; height: auto; margin-top: 4px; overflow: visible; touch-action: pan-y; }
   .rs-svg text { font: 9.5px var(--font-mono); fill: var(--text-muted); }
@@ -1137,16 +1144,16 @@
   .rs-svg .rs-tol { stroke: var(--text-secondary); stroke-width: 1; stroke-dasharray: 6 3; opacity: 0.85; }
   .rs-svg text.rs-tol-label { fill: var(--text-secondary); }
   .rs-svg .rs-hit { fill: transparent; }
-  .rs-keys { display: flex; flex-wrap: wrap; gap: 3px 5px; margin-top: 6px; }
-  button.rs-key { padding: 1px 6px; gap: 4px; border-radius: 6px; font-size: 10.5px; font-weight: 500;
+  .rs-keys { display: flex; flex-wrap: wrap; gap: 4px 4px; margin-top: 8px; }
+  button.rs-key { padding: 1px 8px; gap: 4px; border-radius: 8px; font-size: 11px; font-weight: 500;
                   font-family: var(--font-mono); line-height: 1.6; background: transparent; }
-  button.rs-key i { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+  button.rs-key i { width: 9px; height: 9px; border-radius: 4px; flex: none; }
   button.rs-key .v { color: var(--text-muted); font-variant-numeric: tabular-nums; }
   /* Not by opacity alone: a switched-off series is struck through as well. */
   button.rs-key[aria-pressed="false"] { opacity: 0.5; text-decoration: line-through; }
   .rs-note { margin-top: 4px; font-size: 11px; }
   /* How the direction on show ended, under its name: the badge, then why. */
-  .rs-verdict { margin-top: 6px; font-size: 11px; line-height: 1.5; color: var(--text-secondary); }
+  .rs-verdict { margin-top: 8px; font-size: 11px; line-height: 1.5; color: var(--text-secondary); }
   .rs-verdict .vbadge { margin-right: 4px; }
   .rs-tally { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 
@@ -1168,10 +1175,10 @@
   .hist .hempty { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 3; }
 
   /* -- Where this case sits -------------------------------------------------- */
-  .pct-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .pct-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .pct-head h3 { margin: 0; }
-  .seg { display: inline-flex; border: 1px solid var(--btn-border); border-radius: 7px; overflow: hidden; }
-  .seg button { border: 0; border-radius: 0; padding: 3px 10px; font-size: 11.5px; font-weight: 500;
+  .seg { display: inline-flex; border: 1px solid var(--btn-border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; padding: 4px 8px; font-size: 12px; font-weight: 500;
                 background: transparent; color: var(--text-secondary); }
   .seg button + button { border-left: 1px solid var(--btn-border); }
   /* Not by colour alone (1.2:1 between the two states): an underline in
@@ -1179,61 +1186,61 @@
   .seg button[aria-pressed="true"] { background: var(--brand-light); color: var(--brand); font-weight: 700;
                                      box-shadow: inset 0 -2px 0 var(--brand); }
   .seg button:disabled { opacity: 0.45; }
-  .pct-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 10px 18px; }
+  .pct-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 8px 16px; }
   /* A narrow card scrolls its per-mesh table rather than spilling it. */
   .ms-scroll { overflow-x: auto; }
-  .pct-group { grid-column: 1 / -1; font-size: 10.5px; font-weight: 700;
-               letter-spacing: 0.05em; color: var(--text-muted); margin-top: 6px;
-               padding-bottom: 3px; border-bottom: 1px solid var(--border-subtle); }
+  .pct-group { grid-column: 1 / -1; font-size: 11px; font-weight: 700;
+               letter-spacing: 0.05em; color: var(--text-muted); margin-top: 8px;
+               padding-bottom: 4px; border-bottom: 1px solid var(--border-subtle); }
   .pct-group:first-child { margin-top: 0; }
   .pct-tile { min-width: 0; }
-  .pct-label { font-size: 11.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden;
+  .pct-label { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden;
                text-overflow: ellipsis; }
-  .pct-row { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
-  .pct-val { font-size: 12.5px; font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums;
+  .pct-row { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+  .pct-val { font-size: 13px; font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums;
              line-height: 1.3; }
   .pct-rank { font-size: 11px; color: var(--text-muted); line-height: 1.3; }
-  .pct-foot { font-size: 11px; color: var(--text-muted); margin-top: 10px; }
+  .pct-foot { font-size: 11px; color: var(--text-muted); margin-top: 8px; }
 
   /* -- Dataset drawer --------------------------------------------------------- */
-  .drawer-toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 20px;
+  .drawer-toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 24px;
                     border-bottom: 1px solid var(--border); font-size: 12px; color: var(--text-secondary); }
-  .drawer-toolbar select { width: auto; padding: 5px 10px; font-size: 12.5px; }
+  .drawer-toolbar select { width: auto; padding: 4px 8px; font-size: 13px; }
   .ds-total { font-size: 28px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-  .ds-sub { color: var(--text-secondary); font-size: 12.5px; margin-top: 2px; }
-  .ds-note { color: var(--text-muted); font-size: 11.5px; margin-top: 6px; line-height: 1.45; }
-  .ds-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px 22px; }
+  .ds-sub { color: var(--text-secondary); font-size: 13px; margin-top: 2px; }
+  .ds-note { color: var(--text-muted); font-size: 12px; margin-top: 8px; line-height: 1.45; }
+  .ds-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px 24px; }
   .ds-h { font-size: 11px; font-weight: 700; letter-spacing: 0.05em;
-          color: var(--text-muted); margin: 0 0 6px; }
+          color: var(--text-muted); margin: 0 0 8px; }
   .ds-bars { display: grid; grid-template-columns: minmax(0, max-content) minmax(40px, 1fr) auto;
-             gap: 3px 8px; align-items: center; font-size: 12px; }
+             gap: 4px 8px; align-items: center; font-size: 12px; }
   .ds-bars .k { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
   .ds-bars .k.bucket { color: var(--text-muted); font-style: italic; }
-  .ds-bars .t { height: 8px; border-radius: 3px; background: var(--surface-hover); overflow: hidden; }
+  .ds-bars .t { height: 8px; border-radius: 4px; background: var(--surface-hover); overflow: hidden; }
   .ds-bars .t > span { display: block; height: 100%; background: var(--primary); opacity: 0.75; min-width: 1px; }
   .ds-bars .t > span.done { background: var(--accent); opacity: 1; }
   .ds-bars .t > span.leased { background: var(--primary); opacity: 1; }
   .ds-bars .t > span.pending { background: var(--warn); opacity: 1; }
   .ds-bars .t > span.quarantined { background: var(--bad); opacity: 1; }
   .ds-bars .n { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-primary); }
-  .ds-more { font-size: 11.5px; color: var(--text-muted); margin-top: 4px; }
+  .ds-more { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
   .ds-more summary { cursor: pointer; }
-  .ds-group { font-size: 12px; font-weight: 700; color: var(--text-primary); margin: 18px 0 2px;
+  .ds-group { font-size: 12px; font-weight: 700; color: var(--text-primary); margin: 16px 0 2px;
               padding-bottom: 4px; border-bottom: 1px solid var(--border); }
   .ds-metric { display: flex; align-items: center; gap: 12px; padding: 8px 0;
                border-bottom: 1px solid var(--border-subtle); flex-wrap: wrap; }
   .ds-metric .main { flex: 1 1 200px; min-width: 0; }
-  .ds-metric .lbl { font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
+  .ds-metric .lbl { font-size: 13px; font-weight: 600; color: var(--text-primary); }
   .ds-metric .unit { font-weight: 400; color: var(--text-muted); }
-  .ds-metric .st { font-size: 11.5px; color: var(--text-secondary); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .ds-metric .st { font-size: 12px; color: var(--text-secondary); margin-top: 2px; font-variant-numeric: tabular-nums; }
   .ds-metric .st b { color: var(--text-primary); font-weight: 600; }
   .ds-metric .fig { flex: none; }
-  .ds-axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-muted);
+  .ds-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted);
              font-variant-numeric: tabular-nums; margin-top: 1px; }
-  .ds-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11px; color: var(--text-muted); margin-top: 8px; }
-  .ds-legend i { display: inline-block; width: 12px; height: 8px; vertical-align: -0px; margin-right: 5px; border-radius: 2px; }
-  .ds-msg { font-size: 12.5px; color: var(--text-secondary); line-height: 1.5; }
-  .ds-msg .why { color: var(--text-muted); font-size: 11.5px; margin-top: 6px; font-family: var(--font-mono);
+  .ds-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--text-muted); margin-top: 8px; }
+  .ds-legend i { display: inline-block; width: 12px; height: 8px; vertical-align: -0px; margin-right: 4px; border-radius: 4px; }
+  .ds-msg { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+  .ds-msg .why { color: var(--text-muted); font-size: 12px; margin-top: 8px; font-family: var(--font-mono);
                  word-break: break-word; }
   #datasetBody > * { transition: opacity 0.12s ease; }
   #datasetBody.is-stale > * { opacity: 0.5; transition-delay: 0.2s; }
@@ -1241,11 +1248,11 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 8px;
-    padding: 12px 14px;
+    padding: 12px 12px;
   }
   .detail-card h3 {
-    margin: 0 0 10px;
-    font-size: 11.5px;
+    margin: 0 0 8px;
+    font-size: 12px;
     letter-spacing: 0.05em;
     color: var(--text-muted);
     font-weight: 700;
@@ -1253,13 +1260,13 @@
   .kv-list {
     display: grid;
     grid-template-columns: 100px 1fr;
-    gap: 6px 12px;
-    font-size: 12.5px;
+    gap: 8px 12px;
+    font-size: 13px;
     margin: 0;
   }
   .kv-list dt { color: var(--text-muted); font-weight: 500; }
-  .kv-list dd { margin: 0; word-break: break-all; color: var(--text-primary); display: flex; align-items: center; gap: 6px; }
-  .kv-list dd.mono { font-family: var(--font-mono); font-size: 11.5px; }
+  .kv-list dd { margin: 0; word-break: break-all; color: var(--text-primary); display: flex; align-items: center; gap: 8px; }
+  .kv-list dd.mono { font-family: var(--font-mono); font-size: 12px; }
   /* A dd is a flex ROW, so two block children sit beside each other -- which put
      the progress caption next to the bar in a 1fr column and let word-break
      split it mid-word ("last lin / e 9h ago"). A row with more than one line
@@ -1288,8 +1295,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-top: 14px;
-    font-size: 12.5px;
+    margin-top: 12px;
+    font-size: 13px;
     color: var(--text-muted);
   }
   .pager-controls {
@@ -1301,14 +1308,14 @@
   /* Empty state */
   .empty-state {
     text-align: center;
-    padding: 36px 20px;
+    padding: 40px 24px;
     color: var(--text-muted);
-    font-size: 13.5px;
+    font-size: 13px;
   }
   .empty-icon {
     width: 40px;
     height: 40px;
-    margin: 0 auto 10px;
+    margin: 0 auto 8px;
     opacity: 0.4;
     color: var(--text-muted);
   }
@@ -1361,7 +1368,7 @@
   /* A line of text: 0.75em of ink in a 1.5em box, the page's own line-height,
      so a column of these is as tall as the lines that replace it. */
   .skel-text { display: block; height: 0.75em; margin: 0.375em 0; max-width: 100%; border-radius: 4px; }
-  .skel-block { display: block; max-width: 100%; border-radius: 6px; }
+  .skel-block { display: block; max-width: 100%; border-radius: 8px; }
   .skel-pill { display: block; max-width: 100%; border-radius: 999px; }
   /* An existing element worn as its own placeholder: it keeps its box, its
      text goes. For a chip whose words are wrong until data arrives ("0
@@ -1408,9 +1415,9 @@
     right: 24px;
     background: var(--text-primary);
     color: var(--bg);
-    padding: 9px 16px;
+    padding: 8px 16px;
     border-radius: 8px;
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 500;
     box-shadow: var(--shadow-md);
     opacity: 0;
@@ -1428,7 +1435,7 @@
     color: var(--text-muted);
     font-size: 12px;
     text-align: center;
-    padding: 20px;
+    padding: 24px;
     margin-top: auto;
   }
 </style>
@@ -1827,7 +1834,7 @@
     <select id="datasetRef">
       <option value="">All cases</option>
     </select>
-    <span id="datasetRefNote" style="color:var(--text-muted);font-size:11.5px"></span>
+    <span id="datasetRefNote" style="color:var(--text-muted);font-size:12px"></span>
   </div>
   <div class="drawer-body" id="datasetBody"></div>
 </aside>
@@ -1911,7 +1918,7 @@
     <!-- ----------------------------------------------------- Connection -->
     <section id="tab-connection" class="drawer-pane" role="tabpanel" hidden>
       <div class="panel-title-group" style="margin-bottom:4px;"><h2>Connection</h2></div>
-      <div class="panel-subtitle" style="margin-bottom:14px;">
+      <div class="panel-subtitle" style="margin-bottom:12px;">
         Which broker this page talks to, and which database is behind it.
       </div>
 
@@ -1923,14 +1930,14 @@
         <span class="dot"></span>
         <span class="lbl">Connected</span>
         <span id="connectedDb" class="conn-db"></span>
-        <button id="copyRoLink" type="button" style="margin-left:auto; font-size:0.8rem; padding:4px 10px;">
+        <button id="copyRoLink" type="button" style="margin-left:auto; font-size:12px; padding:4px 8px;">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
           </svg>
           Copy read-only link
         </button>
-        <button id="editConnection" type="button" style="font-size:0.8rem; padding:4px 10px;">Edit connection</button>
+        <button id="editConnection" type="button" style="font-size:12px; padding:4px 8px;">Edit connection</button>
       </div>
 
       <form id="connectForm" autocomplete="on">
@@ -2012,7 +2019,7 @@
           Anyone with the link can view all cases, results and workers without an account. Revoke it here anytime.
         </div>
 
-        <div class="row" style="margin-top:14px;">
+        <div class="row" style="margin-top:12px;">
           <div class="field" style="flex:2; min-width:180px;">
             <label for="shareLabel">Who is it for
               <span class="label-hint">(only you see this)</span>
@@ -2035,7 +2042,7 @@
           <input type="checkbox" id="shareHere" checked style="cursor:pointer;" />
           <span id="shareHereText"></span>
         </label>
-        <div style="margin-top:14px;">
+        <div style="margin-top:12px;">
           <button id="shareCreate" type="button" class="primary">Create link</button>
         </div>
 
@@ -2048,7 +2055,7 @@
           </div>
           <input type="text" id="shareUrl" class="share-url" readonly spellcheck="false"
                  aria-label="The read-only link" />
-          <div class="row" style="margin-top:10px; gap:8px;">
+          <div class="row" style="margin-top:8px; gap:8px;">
             <button id="shareCopy" type="button" class="primary">Copy link</button>
             <button id="shareMail" type="button">Email it</button>
             <button id="shareNative" type="button" style="display:none">Share&hellip;</button>
@@ -2080,9 +2087,9 @@
           Preview campaign changes before applying them.
         </div>
 
-        <div class="detail-card" style="margin-top:14px;">
+        <div class="detail-card" style="margin-top:12px;">
           <h3>Sites that are not on land</h3>
-          <div class="panel-subtitle" style="margin-bottom:10px;">
+          <div class="panel-subtitle" style="margin-bottom:8px;">
             Find older sites outside building-atlas coverage, including ocean and ice. New sites are checked on admission.
           </div>
           <div class="row" style="gap:8px; align-items:center;">
@@ -2092,9 +2099,9 @@
           <div id="landResult" style="margin-top:12px;"></div>
         </div>
 
-        <div class="detail-card" style="margin-top:14px;">
+        <div class="detail-card" style="margin-top:12px;">
           <h3>Cases a broken node quarantined</h3>
-          <div class="panel-subtitle" style="margin-bottom:10px;">
+          <div class="panel-subtitle" style="margin-bottom:8px;">
             Reopen cases quarantined by node failures and reset their attempts. Filter by the last error to keep broken sites quarantined.
           </div>
           <div class="row" style="gap:8px; align-items:center;">
@@ -2111,9 +2118,9 @@
              AND recipe), so only nodes declaring the new recipe are handed it and
              none can resume the old recipe's mesh; the old case is parked with a
              pointer to the new one. -->
-        <div class="detail-card" style="margin-top:14px;">
+        <div class="detail-card" style="margin-top:12px;">
           <h3>Move cases to another recipe</h3>
-          <div class="panel-subtitle" style="margin-bottom:10px;">
+          <div class="panel-subtitle" style="margin-bottom:8px;">
             Create replacement cases with a new recipe; quarantine and link the originals. Only compatible nodes receive them. Active cases must be cancelled first.
           </div>
           <div class="row" style="gap:8px; align-items:center; flex-wrap:wrap;">
@@ -2154,7 +2161,7 @@
       <div id="pairingPanel" style="display:none;">
         <div class="panel-title-group" style="margin-bottom:4px;"><h2>Device requests</h2></div>
         <div class="panel-subtitle">Confirm only if this code matches the machine’s code.</div>
-        <div id="pairingList" style="margin-top:12px;"></div>
+        <div id="pairingList" style="margin:12px 0 24px;"></div>
       </div>
       <div id="machines" style="display:none;">
         <div class="panel-title-group" style="margin-bottom:4px;"><h2>Machines</h2></div>
@@ -2168,7 +2175,7 @@
           </div>
           <div><button id="issueBtn" type="button">Issue token</button></div>
         </div>
-        <div id="issuedBox" style="display:none; margin-top:10px;"></div>
+        <div id="issuedBox" style="display:none; margin-top:8px;"></div>
         <div id="machineList" style="margin-top:12px;"></div>
 
         <!-- Which CODE the fleet runs. The broker never serves the file: it names
@@ -2177,7 +2184,7 @@
              Pointing a fleet at code is remote execution by design: an operator
              may choose among builds an admin registered, never add or remove one,
              change the policy, or pull the kill switch. -->
-        <div class="panel-title-group" style="margin:22px 0 4px;"><h2>Node builds</h2></div>
+        <div class="panel-title-group" style="margin:24px 0 4px;"><h2>Node builds</h2></div>
         <div class="panel-subtitle">
           Publish and register a build, test it on one worker, then set the fleet target. Nodes switch at the selected boundary; archives record build changes.
         </div>
@@ -2203,8 +2210,8 @@
                        title="Block new leases for the current target and roll back to the previous build.">Kill switch</button></div>
         </div>
         <!-- The fleet in one line: what everything below is about. -->
-        <div id="relSummary" class="panel-subtitle" style="margin-top:10px;"></div>
-        <div class="row" data-admin style="margin-top:10px; align-items:flex-end;">
+        <div id="relSummary" class="panel-subtitle" style="margin-top:8px;"></div>
+        <div class="row" data-admin style="margin-top:8px; align-items:flex-end;">
           <div class="field" style="flex:1; min-width:260px;">
             <label for="relBlocked">Blocked builds
               <span class="label-hint">(comma-separated; a blocked build is refused new cases)</span>
@@ -2217,7 +2224,7 @@
             </label>
             <input type="text" id="relUndeclared" placeholder="any recipe" />
           </div>
-          <label style="display:flex; align-items:center; gap:6px; font-size:12px; padding-bottom:8px;">
+          <label style="display:flex; align-items:center; gap:8px; font-size:12px; padding-bottom:8px;">
             <input type="checkbox" id="relRequire" /> only lease to nodes that declare a build
             <span id="relRequireHint" class="label-hint"></span>
           </label>
@@ -2232,7 +2239,7 @@
         <div id="relBuilds" style="margin-top:12px;"></div>
         <!-- Each upload lets go of old builds' files by itself; this does it now, e.g.
              after the store filled up. The builds stay listed. -->
-        <div class="row" data-admin style="margin-top:10px; align-items:flex-end;">
+        <div class="row" data-admin style="margin-top:8px; align-items:flex-end;">
           <div class="field" style="min-width:220px;">
             <label for="relKeep">Keep files of the newest
               <span class="label-hint">(target, previous target, canaries and running builds are kept)</span>
@@ -2261,7 +2268,7 @@
     <!-- ---------------------------------------------------- Preferences -->
     <section id="tab-prefs" class="drawer-pane" role="tabpanel" hidden>
       <div class="panel-title-group" style="margin-bottom:4px;"><h2>Preferences</h2></div>
-      <div class="panel-subtitle" style="margin-bottom:14px;">Kept in this browser only.</div>
+      <div class="panel-subtitle" style="margin-bottom:12px;">Kept in this browser only.</div>
 
       <label style="display:flex; align-items:center; gap:8px; margin:0 0 12px; font-weight:500; cursor:pointer;">
         <input type="checkbox" id="autoRefresh" checked style="cursor:pointer;" />
@@ -2273,8 +2280,8 @@
         <input type="checkbox" id="notifyDone" style="cursor:pointer;" />
         browser notifications
       </label>
-      <div id="notifyEvents" class="notify-events" style="margin:8px 0 0 26px;"></div>
-      <div class="panel-subtitle" style="margin-top:6px;">
+      <div id="notifyEvents" class="notify-events" style="margin:8px 0 0 24px;"></div>
+      <div class="panel-subtitle" style="margin-top:8px;">
         New events only, while this tab is open.
       </div>
 
@@ -2282,14 +2289,14 @@
            this browser asked for is kept ON THE BROKER, unlike the rest of this tab. -->
       <div class="detail-card" id="pushCard" style="margin-top:16px;">
         <h3>Push notifications <span class="label-hint" style="font-weight:400;">(arrive with the tab closed)</span></h3>
-        <div id="pushStatus" class="panel-subtitle" style="margin-bottom:10px;">Checking…</div>
+        <div id="pushStatus" class="panel-subtitle" style="margin-bottom:8px;">Checking…</div>
         <div class="row" style="gap:8px; align-items:center;">
           <button id="pushToggle" type="button" style="display:none;">Turn on for this device</button>
           <button id="pushTest" type="button" class="subtle" style="display:none;">Send a test</button>
         </div>
         <div id="pushEvents" class="notify-events push-events" style="margin-top:12px;"></div>
         <div id="pushPolicyBox" hidden style="margin-top:16px;">
-          <div class="panel-subtitle" style="margin-bottom:6px;">
+          <div class="panel-subtitle" style="margin-bottom:8px;">
             <strong>Broker-wide</strong> (admin) &mdash; disabled events are muted for all devices.
           </div>
           <div id="pushPolicy" class="notify-events"></div>
@@ -2473,11 +2480,11 @@
       // it by that position.
       const tickHtml = (what, why) => '<span class="geo-tick" style="display:block;font-size:12px;color:var(--text-muted)">'
         + `${what}… <span style="font-family:var(--font-mono)">${secs()}</span>`
-        + '<span class="progress-bar-wrap thin geo-bar" role="progressbar" aria-label="site geometry" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0" style="margin-top:6px">'
+        + '<span class="progress-bar-wrap thin geo-bar" role="progressbar" aria-label="site geometry" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0" style="margin-top:8px">'
         + '<span class="progress-segment leased" style="width:0%"></span>'
         + '<span class="progress-segment leased active" style="width:33.33%"></span></span>'
-        + '<span class="geo-stage" style="display:block;margin-top:3px"></span>'
-        + `<span style="display:block;margin-top:3px;font-size:11px">${why}</span></span>`;
+        + '<span class="geo-stage" style="display:block;margin-top:4px"></span>'
+        + `<span style="display:block;margin-top:4px;font-size:11px">${why}</span></span>`;
       const prev = settledGeometry(caseId);
       if (prev) {
         // The case changed state while open (leased -> done), and the key is per
@@ -2500,7 +2507,7 @@
           + '<div class="geo-legend">'
           + tickHtml("querying the building atlas, GEDTM30 and the canopy model",
                      "First preview loads buildings, terrain and canopy; later views use the cache")
-          + '<div style="margin-top:10px">' + skelLines(5, 80) + '</div></div></div>';
+          + '<div style="margin-top:8px">' + skelLines(5, 80) + '</div></div></div>';
       }
       setBusy(wrap, true);
       // Silence for ten seconds reads as a hang, and these are three genuine
@@ -3118,7 +3125,7 @@
           ${canLine}
           <div><span class="geo-swatch" style="border:1px dashed var(--bad)"></span>${2*CORE_M} m sampled core</div>
           <div><span class="geo-swatch" style="border:1px solid var(--warn)"></span>${2*DOM_M} m mesh domain</div>
-          <div class="geo-note" style="margin-top:6px">${sources}</div>
+          <div class="geo-note" style="margin-top:8px">${sources}</div>
           ${overtureNote ? `<div class="geo-note" style="margin-top:2px">${overtureNote}</div>` : ""}
           ${d.fallback_from ? `<div class="geo-note" style="color:var(--warn)">${d.mesh_source === "overture" ? "Overture" : "GBA"} unavailable (${esc(d.fallback_from)}). Showing ${name}; it may differ from the mesh.</div>` : ""}
           ${isMesh && basis[1] ? `<div class="geo-note">${basis[1]}</div>` : ""}
@@ -3708,10 +3715,10 @@
           <button type="button" class="wf-mode" data-mode="amp" aria-pressed="${s.mode === "amp"}" ${ampOk ? "" : "disabled"}
                   title="${ampOk ? "local speed over the undisturbed inlet speed at the same height" : "this case's file carries no reference speed"}">U / U<sub>ref</sub></button>
         </div>
-        ${h.vector ? `<label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+        ${h.vector ? `<label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;">
           <input type="checkbox" class="wf-arrows" ${s.arrows ? "checked" : ""} /> arrows
         </label>` : ""}
-        ${can ? `<label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"
+        ${can ? `<label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;"
                         title="green where the canopy model has crowns of ${can.min_canopy_m || 2} m or more">
           <input type="checkbox" class="wf-veg" ${s.veg ? "checked" : ""} /> trees
         </label>` : ""}
@@ -3737,7 +3744,7 @@
               : solved === "0" ? "<b>not</b> in this solve: drawn for reference, the case was solved without trees"
               : "whether this solve included them is not recorded";
             const cols = canopyColumns(can), cell = Math.round(2 * cols.half_m / cols.n);
-            return `<div><span style="display:inline-block;width:12px;height:12px;background:${WF_TREE_FILL};border:1.5px solid ${WF_TREE};border-radius:2px;vertical-align:-2px;margin-right:6px"></span>trees
+            return `<div><span style="display:inline-block;width:12px;height:12px;background:${WF_TREE_FILL};border:1.5px solid ${WF_TREE};border-radius:4px;vertical-align:-2px;margin-right:8px"></span>trees
               ${(can.frac_canopy * 100).toFixed(0)}% of the core, tallest ${can.max_height_m} m
               <span style="color:var(--text-muted)">(canopy ≥ ${can.min_canopy_m || 2} m, Meta/WRI, ${cell} m cells)</span> — ${how}</div>`;
           })() : ""}
@@ -3748,7 +3755,7 @@
             // ground, so it is flagged rather than shown as clean.
             const ck = h.checks && h.checks[s.dir];
             if (!ck || !(ck.under_terrain > 0.001)) return "";
-            return `<div style="color:var(--warn);margin-top:6px;">⚠ this direction's mesh has fluid UNDER the
+            return `<div style="color:var(--warn);margin-top:8px;">⚠ this direction's mesh has fluid UNDER the
               terrain across ${(ck.under_terrain * 100).toFixed(0)}% of the core — the solve had a path beneath the
               ground. Treat its field with caution.</div>`;
           })()}
@@ -5051,7 +5058,7 @@
             ${c.unfit ? `<span title="Self-check failed; see Workers for the cause"><span class="fc-n" style="color:var(--bad)">${c.unfit}</span><span class="fc-lbl">can't run</span></span>` : ""}
             ${c.offline ? `<span title="not heard from for 5 min or more"><span class="fc-n" style="color:var(--text-muted)">${c.offline}</span><span class="fc-lbl">offline</span></span>` : ""}
           </div>
-          ${c.detail ? `<div class="fc-age" style="color:var(--text-muted);margin-top:3px">${esc(c.detail)}</div>` : ""}
+          ${c.detail ? `<div class="fc-age" style="color:var(--text-muted);margin-top:4px">${esc(c.detail)}</div>` : ""}
         </div>`;
       }).join("");
     } else {
@@ -5099,7 +5106,7 @@
     if (!bits.length) return "";
     const can = (w.features || []).length ? `can: ${w.features.join(", ")}` : "declared no features";
     const said = cpu !== null ? `; machine CPU in use: ${cpu}% (all of it, not only this node's), measured ${relTime(Number(w.cpu_at))}` : "";
-    return `<div class="mono" style="font-size:10.5px;color:var(--text-muted);margin-top:2px;white-space:nowrap" title="${esc(can + said)}">${esc(bits.join(" · "))}</div>`;
+    return `<div class="mono" style="font-size:11px;color:var(--text-muted);margin-top:2px;white-space:nowrap" title="${esc(can + said)}">${esc(bits.join(" · "))}</div>`;
   }
 
   function renderWorkersHead() {
@@ -5132,6 +5139,8 @@
       renderWorkersHead();
       const nowS = Math.floor(Date.now() / 1000);
       renderWorkersDeclare(workers, st);
+      // Needs attention gives each machine's reason, until it folds more than three into one line.
+      const unfitFolded = workers.filter((w) => workerCondition(w, nowS).key === "unfit").length > 3;
       $("workersBody").innerHTML = workers.map((w) => {
         const cond = workerCondition(w, nowS);
         const condTitle = cond.key === "unfit"
@@ -5146,7 +5155,7 @@
         return `
           <tr>
             <td>
-              <div style="display:flex;align-items:center;gap:6px">
+              <div style="display:flex;align-items:center;gap:8px">
                 <code class="inline">${esc(w.worker_id)}</code>
                 <button class="copy-btn" data-worker-open="${esc(w.worker_id)}" title="Cases this worker took: outcomes, errors, attempts" aria-label="Cases this worker took">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
@@ -5160,14 +5169,14 @@
             <td>${w.cluster ? `<button type="button" class="chip chip-open" data-cluster-open="${esc(w.cluster)}" title="${CLUSTER_CHIP_TITLE}">${esc(w.cluster)}</button>` : "—"}</td>
             <td>
               <span class="badge ${cond.cls}" title="${esc(condTitle)}">${esc(cond.label)}</span>
-              ${cond.key === "unfit"
+              ${unfitFolded && cond.key === "unfit"
                 ? `<div class="worker-unfit" title="${esc(condTitle)}">${esc(firstSentence(w.unfit))}${cond.since ? `, since ${esc(relTime(cond.since))}` : ""}</div>` : ""}
               ${w.drain ? `<span class="badge warn" title="${esc(drainTitle(w))}">${w.current_case ? "Draining" : "Drained"}</span>` : ""}
               <div class="label-hint">${esc(w.last_seen ? relTime(w.last_seen) : "never seen")}</div>
             </td>
             <td>${w.current_case
                   ? `<div style="display:flex;flex-direction:column;gap:4px;min-width:150px">`
-                    + `<div style="display:flex;align-items:center;gap:6px">`
+                    + `<div style="display:flex;align-items:center;gap:8px">`
                     + `<code class="inline">${esc(w.current_case)}</code>`
                     // Alive, not "last line 54s ago": the bar's moving band says a
                     // worker is on this now, and this dot says whether it is still
@@ -5390,9 +5399,9 @@
         + ` title="${esc((s.detail || "") + (s.started_at ? " · started " + relTime(s.started_at) : ""))}">`
         + `${esc(s.stage)}${s.seconds != null ? " " + esc(ageShort(s.seconds)) : ""}${open ? " …" : ""}</span>`;
     };
-    return `<div class="detail-card" style="margin-bottom:14px;">
+    return `<div class="detail-card" style="margin-bottom:12px;">
         <h3>Stages <span class="label-hint" style="font-weight:400;">(durations estimated from worker heartbeats)</span></h3>
-        ${attempts.map((a) => `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;">`
+        ${attempts.map((a) => `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">`
           + (attempts.length > 1 ? `<span class="label-hint">attempt ${a}:</span>` : "")
           + segs.filter((s) => s.attempt === a).map(chip).join("") + `</div>`).join("")}
       </div>`;
@@ -6251,7 +6260,7 @@
         + verdictBadge(typeof metrics.mesh_ok === "boolean" ? metrics.mesh_ok : null, "checkMesh ok", "checkMesh failed")
         + `<span class="ms-at">from the completion metrics</span></div>`
         + `<dl class="kv-list">${kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>`
-        + `<div class="ms-note" style="margin-top:6px">The node that ran this predates mesh telemetry, so there is no per-mesh verdict.</div></div>`;
+        + `<div class="ms-note" style="margin-top:8px">The node that ran this predates mesh telemetry, so there is no per-mesh verdict.</div></div>`;
     }
     const why = c.state === "pending" ? " This case is waiting for a node."
       : c.state === "leased" ? " A node reports it once checkMesh has run." : "";
@@ -6747,7 +6756,7 @@
     if (!here && !caseDetailFailed.has(c.case_id)) {
       return `<div class="detail-card" aria-busy="true"><h3>${MS_TITLE}</h3>`
         + `<span class="sr-only">Loading the node's mesh and solve reports…</span>`
-        + `<div aria-hidden="true">${skelBar("60px")}<div class="kv-list" style="margin-top:6px">`
+        + `<div aria-hidden="true">${skelBar("60px")}<div class="kv-list" style="margin-top:8px">`
         + [70, 50, 64, 58, 76].map((w, i) => `<div>${skelBar(w + "px")}</div><div>${skelBar(Math.round(80 * SKEL_VARY[i]) + "%")}</div>`).join("")
         + `</div>${skelBar("100%", "70px", "skel-block", "margin-top:10px;")}</div></div>`;
     }
@@ -6932,7 +6941,7 @@
     const inner = pctCardInner(c);
     const busy = inner.includes(`class="pct-grid" aria-hidden="true"`);
     return `<div class="detail-card pct-card" id="pctCard-${esc(c.case_id)}" data-pct-case="${esc(c.case_id)}"`
-      + ` style="margin-bottom:14px" aria-busy="${busy}">${inner}</div>`;
+      + ` style="margin-bottom:12px" aria-busy="${busy}">${inner}</div>`;
   }
 
   /// Redraw only the open case's "Where this case sits" card -- for a dataset
@@ -7060,7 +7069,7 @@
               <dd class="mono" title="${c.lease_worker ? "holding the lease now" : (c.last_worker ? "the worker that last held this case" : "")}">${
                 esc(metrics.worker || c.lease_worker || c.last_worker || "—")}${
                 !c.lease_worker && !metrics.worker && c.last_worker
-                  ? `<span style="color:var(--text-muted);font-family:var(--font);font-size:10.5px;"> (last)</span>` : ""}</dd>
+                  ? `<span style="color:var(--text-muted);font-family:var(--font);font-size:11px;"> (last)</span>` : ""}</dd>
               <!-- Recorded first, live second. metrics is written by complete()
                    alone, so on a RUNNING case it is empty and these three rows
                    were "—" by construction -- on the card an operator opens to
@@ -7105,7 +7114,7 @@
                      mid-word ("9h a / go"). It is also the line that stops the
                      moving band from overclaiming -- the bar says a worker is
                      on this, the age says when it last said anything. -->
-                ${c.last_progress_at ? `<div style="color:var(--text-muted);font-family:var(--font);font-size:10.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">last line ${esc(relTime(c.last_progress_at))}</div>` : ""}
+                ${c.last_progress_at ? `<div style="color:var(--text-muted);font-family:var(--font);font-size:11px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">last line ${esc(relTime(c.last_progress_at))}</div>` : ""}
                 ${c.state === "leased" && c.eta ? `<div style="margin-top:2px;">${etaLine(c.eta)}</div>` : ""}
               </dd>
             </dl>
@@ -7133,8 +7142,8 @@
               </dd>
             </dl>
 
-            <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
-              <button class="subtle" data-copy="${esc(curlSnippet)}" data-copied="cURL command copied" style="font-size:11.5px; width:100%; justify-content:center;">
+            <div style="margin-top:12px; padding-top:8px; border-top:1px solid var(--border);">
+              <button class="subtle" data-copy="${esc(curlSnippet)}" data-copied="cURL command copied" style="font-size:12px; width:100%; justify-content:center;">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
                 Copy API curl command
               </button>
@@ -7148,7 +7157,7 @@
 
         ${pctCardHtml(c)}
 
-        <div class="detail-card" style="margin-bottom:14px;">
+        <div class="detail-card" style="margin-bottom:12px;">
           <h3>Site Geometry
             <span class="label-hint geo-src" style="font-weight:400;"></span>
           </h3>
@@ -7163,7 +7172,7 @@
         ${stagesHtml(c)}
 
         ${c.state === "done" && !thermal ? `
-        <div class="detail-card" style="margin-bottom:14px;">
+        <div class="detail-card" style="margin-bottom:12px;">
           <h3>Wind at pedestrian height
             <span class="label-hint wf-src" style="font-weight:400;"></span>
           </h3>
@@ -7173,18 +7182,18 @@
         </div>` : ""}
 
         ${c.last_error ? `
-          <div style="background:var(--bad-light); border:1px solid var(--bad); border-radius:8px; padding:12px 14px; margin-bottom:14px; color:var(--bad);">
-            <div style="font-weight:600; margin-bottom:4px; font-size:12px; display:flex; align-items:center; gap:6px;">
+          <div style="background:var(--bad-light); border:1px solid var(--bad); border-radius:8px; padding:12px 12px; margin-bottom:12px; color:var(--bad);">
+            <div style="font-weight:600; margin-bottom:4px; font-size:12px; display:flex; align-items:center; gap:8px;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
               ${c.state === "leased" || c.state === "pending"
                   ? "Previous Attempt Failed" : "Last Failure Error"}
             </div>
             ${c.state === "leased" || c.state === "pending"
-              ? `<div style="color:var(--text-muted);font-size:11px;margin-bottom:6px;">`
+              ? `<div style="color:var(--text-muted);font-size:11px;margin-bottom:8px;">`
                 + `This case is ${esc(c.state === "leased" ? "running again" : "queued again")}; the message below is from an earlier attempt.</div>`
               : ""}
-            ${c.failed_in ? `<div style="font-size:11px;margin-bottom:6px;">failed during <b>${esc(c.failed_in)}</b>, by the last line the worker reported</div>` : ""}
-            <code style="display:block; padding:8px; background:var(--surface); border:1px solid var(--border); color:inherit; white-space:pre-wrap; font-size:11.5px;">${esc(c.last_error)}</code>
+            ${c.failed_in ? `<div style="font-size:11px;margin-bottom:8px;">failed during <b>${esc(c.failed_in)}</b>, by the last line the worker reported</div>` : ""}
+            <code style="display:block; padding:8px; background:var(--surface); border:1px solid var(--border); color:inherit; white-space:pre-wrap; font-size:12px;">${esc(c.last_error)}</code>
           </div>` : ""}
 
         <details>
@@ -7480,7 +7489,7 @@
     const left = eta.at - Math.floor(Date.now() / 1000);
     const clock = new Date(eta.at * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
     const text = left > 0 ? `ETA ~${formatDuration(left)} (${clock})` : "past its estimate";
-    return `<span style="color:var(--text-muted);font-size:10px;" title="Solve ETA from ${Math.round(eta.measured_over_s / 60)} min of progress; early convergence may shorten it">${esc(text)}</span>`;
+    return `<span style="color:var(--text-muted);font-size:11px;" title="Solve ETA from ${Math.round(eta.measured_over_s / 60)} min of progress; early convergence may shorten it">${esc(text)}</span>`;
   }
 
   /// A dot for "the worker said something recently": green < 5 min, amber < 15,
@@ -7589,7 +7598,7 @@
       return `
         <tr class="caseRow${open ? " open" : ""}" data-id="${esc(c.case_id)}">
           <td>
-            <div style="display:flex; align-items:center; gap:6px;">
+            <div style="display:flex; align-items:center; gap:8px;">
               <code class="inline case-id" title="${esc(c.case_id)}"><span class="mt"><span class="mt-h">${esc(c.case_id.slice(0, -6))}</span><span class="mt-t">${esc(c.case_id.slice(-6))}</span></span></code>
             </div>
           </td>
@@ -7794,13 +7803,13 @@
       ? skelTableRows(1, CASE_SKEL)
         + `<tr class="caseDetailRow skel-row" aria-hidden="true"><td colspan="9"><div class="caseDetail">`
         + `<div class="detail-grid">${skelDetailCard(9)}${skelDetailCard(8)}${skelDetailCard(3)}${skelDetailCard(7)}</div>`
-        + `<div class="detail-card" style="margin-bottom:14px"><h3>${skelBar("140px")}</h3>${pctSkeletonTiles(6)}</div>`
-        + `<div class="detail-card" style="margin-bottom:14px"><h3>${skelBar("110px")}</h3>`
+        + `<div class="detail-card" style="margin-bottom:12px"><h3>${skelBar("140px")}</h3>${pctSkeletonTiles(6)}</div>`
+        + `<div class="detail-card" style="margin-bottom:12px"><h3>${skelBar("110px")}</h3>`
         + `<div class="geo-fig"><div class="geo-main"><div class="geo-views">`
         + `${skelFigure(300, 300)}${skelFigure(300, 300)}${skelFigure(300, 300)}</div>${skelBar("70%")}</div>`
         + `<div class="geo-legend">`
         + `<div style="display:flex;flex-direction:column">${words}</div>`
-        + `<div style="margin-top:10px">${skelLines(5, 80)}</div></div></div></div>`
+        + `<div style="margin-top:8px">${skelLines(5, 80)}</div></div></div></div>`
         + `<div style="display:flow-root;font-size:12px">${skelBar("260px")}</div>`
         + `</div></td></tr>`
       : rows ? skelTableRows(rows[0], CASE_SKEL, "", rows[1])
@@ -8286,11 +8295,11 @@
     }
     if (on) {
       $("authPanel").insertAdjacentHTML("beforebegin",
-        `<div class="auth-skel" style="margin-top:14px"><span class="sr-only">Checking your session…</span>`
+        `<div class="auth-skel" style="margin-top:12px"><span class="sr-only">Checking your session…</span>`
         + `<div aria-hidden="true">`
         + `<div style="font-size:13px">${skelBar("72px")}</div>`
         + `<div class="panel-subtitle">${skelBar("64%")}</div>`
-        + `<div class="row" style="margin-top:10px">`
+        + `<div class="row" style="margin-top:8px">`
         + skelBar("auto", "34px", "skel-block", "flex:1;min-width:200px;")
         + skelBar("auto", "34px", "skel-block", "flex:1;min-width:200px;")
         + skelBar("90px", "34px", "skel-block") + `</div></div></div>`);
@@ -8469,19 +8478,19 @@
       $("userList").innerHTML =
         '<table style="width:100%; border-collapse:collapse;">' +
         '<thead><tr>' +
-        '<th style="text-align:left; padding:6px 8px;">Username</th>' +
-        '<th style="text-align:left; padding:6px 8px;">Role</th>' +
-        '<th style="text-align:left; padding:6px 8px;">Last login</th>' +
-        '<th style="padding:6px 8px;"></th></tr></thead><tbody>' +
+        '<th style="text-align:left; padding:8px 8px;">Username</th>' +
+        '<th style="text-align:left; padding:8px 8px;">Role</th>' +
+        '<th style="text-align:left; padding:8px 8px;">Last login</th>' +
+        '<th style="padding:8px 8px;"></th></tr></thead><tbody>' +
         rows.map((u) => {
           const me = authState && u.username === authState.user;
-          return '<tr><td style="padding:6px 8px; font-weight:600;">' + esc(u.username) +
+          return '<tr><td style="padding:8px 8px; font-weight:600;">' + esc(u.username) +
             (me ? ' <span class="label-hint">(you)</span>' : "") + "</td>" +
-            '<td style="padding:6px 8px;"><select data-role-for="' + esc(u.username) + '">' +
+            '<td style="padding:8px 8px;"><select data-role-for="' + esc(u.username) + '">' +
               roleOptions(u.role) + "</select></td>" +
-            '<td style="padding:6px 8px;">' +
+            '<td style="padding:8px 8px;">' +
               (u.last_login_at ? relTime(u.last_login_at) : "never") + "</td>" +
-            '<td style="padding:6px 8px; text-align:right; white-space:nowrap;">' +
+            '<td style="padding:8px 8px; text-align:right; white-space:nowrap;">' +
               '<button type="button" data-pw-for="' + esc(u.username) + '">Reset password</button> ' +
               '<button type="button" data-del-for="' + esc(u.username) + '">Delete</button>' +
             "</td></tr>";
@@ -8556,7 +8565,7 @@
           : policy.length
             ? `its lease names no recipes; the policy hands such a worker ${policy.join(", ")}`
             : "its lease names no recipes, and the policy hands such a worker nothing";
-      return `<span style="color:var(--text-muted)" title="${esc(title)}">none declared</span>`;
+      return `<span title="${esc(title)}">none declared</span>`;
     }
     const has = new Set(w.recipes);
     // Two chips and a "+N": a node declares five or six, identical down the
@@ -8566,7 +8575,7 @@
     const SHOWN = 2;
     const open = expandedRecipes.has(w.worker_id);
     const chips = (open ? w.recipes : w.recipes.slice(0, SHOWN)).map((x) =>
-      `<span class="chip mono" title="${esc(x)}">${esc(shortRecipe(x))}</span>`);
+      `<span class="chip mono usual" title="${esc(x)}">${esc(shortRecipe(x))}</span>`);
     if (w.recipes.length > SHOWN) {
       chips.push(`<button type="button" class="chip chip-btn mono" data-toggle-recipes="${esc(w.worker_id)}" `
         + `aria-expanded="${open}" title="${open ? "Show fewer" : esc(w.recipes.slice(SHOWN).map(shortRecipe).join("\n"))}">`
@@ -8724,7 +8733,8 @@
       const how = w.target_build ? "canary target" : "fleet target";
       badges += ` <span class="badge ${stuck ? "quarantined" : "warn"}" title="${esc(how + ". " + why + (stuck ? ". Stuck: it has been behind for " + ageShort(age) + ", longer than a switch at the \"" + apply + "\" boundary should take (" + ageShort(limit) + "). Look at the reason above" : ". Behind: it runs a different build than its target and will switch at the \"" + apply + "\" boundary"))}">→ ${esc(shortBuild(want))}${age != null ? " · " + esc(ageShort(age)) : ""}${stuck ? " · stuck" : ""}</span>`;
     }
-    return `<code class="inline" title="${esc(w.platform || "")}">${esc(shortBuild(w.build))}</code>` + badges + conflict;
+    // The build everyone is on is not news: only one with something to say is in full colour.
+    return `<code class="inline${badges || conflict ? "" : " usual"}" title="${esc(w.platform || "")}">${esc(shortBuild(w.build))}</code>` + badges + conflict;
   }
 
   let lastReleasesText = "";
@@ -9212,23 +9222,23 @@
       $("shareList").innerHTML =
         '<table style="width:100%; border-collapse:collapse;">' +
         '<thead><tr>' +
-        '<th style="text-align:left; padding:6px 8px;">For</th>' +
-        '<th style="text-align:left; padding:6px 8px;">Valid</th>' +
-        '<th style="text-align:left; padding:6px 8px;">Last seen</th>' +
-        '<th style="padding:6px 8px;"></th></tr></thead><tbody>' +
+        '<th style="text-align:left; padding:8px 8px;">For</th>' +
+        '<th style="text-align:left; padding:8px 8px;">Valid</th>' +
+        '<th style="text-align:left; padding:8px 8px;">Last seen</th>' +
+        '<th style="padding:8px 8px;"></th></tr></thead><tbody>' +
         rows.map((l) => {
           const live = l.state === "live";
           const valid = l.state === "revoked" ? "revoked " + relTime(l.revoked_at)
             : l.state === "expired" ? "expired " + relTime(l.expires_at)
             : l.expires_at ? "until " + new Date(l.expires_at * 1000).toLocaleDateString() : "until revoked";
           return '<tr style="opacity:' + (live ? "1" : "0.5") + '">' +
-            '<td style="padding:6px 8px; font-weight:600;">' + esc(l.label) +
+            '<td style="padding:8px 8px; font-weight:600;">' + esc(l.label) +
               '<div class="label-hint" style="font-weight:400;">made ' + relTime(l.created_at) +
               (l.created_by ? " by " + esc(l.created_by) : "") + '</div></td>' +
-            '<td style="padding:6px 8px;">' + esc(valid) + '</td>' +
-            '<td style="padding:6px 8px;">' + (l.last_used_at ? esc(relTime(l.last_used_at)) : "never") +
+            '<td style="padding:8px 8px;">' + esc(valid) + '</td>' +
+            '<td style="padding:8px 8px;">' + (l.last_used_at ? esc(relTime(l.last_used_at)) : "never") +
               (l.opened ? ' <span class="label-hint">opened ' + Number(l.opened) + '&times;</span>' : "") + '</td>' +
-            '<td style="padding:6px 8px; text-align:right; white-space:nowrap;">' +
+            '<td style="padding:8px 8px; text-align:right; white-space:nowrap;">' +
               (live && isAdminNow() ? '<button type="button" data-share-revoke="' + Number(l.id) + '">Revoke</button>' : "") +
             '</td></tr>';
         }).join("") + '</tbody></table>';
@@ -9301,7 +9311,7 @@
         return '<div class="detail-card" style="margin-bottom:8px;' +
             (mine ? "border-color:var(--brand);" : "") + '">' +
           '<div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">' +
-            '<code class="inline" style="font-size:15px; letter-spacing:1px;">' + esc(r.user_code) + '</code>' +
+            '<code class="inline" style="font-size:17px; letter-spacing:1px;">' + esc(r.user_code) + '</code>' +
             '<div style="flex:1; min-width:160px;">' +
               '<div style="font-weight:600;">' + esc(r.name) + '</div>' +
               '<div class="panel-subtitle" style="margin:0;">' +
@@ -9312,7 +9322,7 @@
             '<button type="button" data-pair="approve" data-code="' + esc(r.user_code) + '">Approve</button>' +
             '<button type="button" class="subtle" data-pair="deny" data-code="' + esc(r.user_code) + '">Deny</button>' +
           '</div>' +
-          '<div class="panel-subtitle" style="margin:6px 0 0;">Approve only if this code matches ' +
+          '<div class="panel-subtitle" style="margin:8px 0 0;">Approve only if this code matches ' +
             'the one the machine is showing.</div>' +
         '</div>';
       }).join("");
@@ -9372,19 +9382,19 @@
       $("machineList").innerHTML =
         '<table style="width:100%; border-collapse:collapse;">' +
         '<thead><tr>' +
-        '<th style="text-align:left; padding:6px 8px;">Worker id</th>' +
-        '<th style="text-align:left; padding:6px 8px;">Issued by</th>' +
-        '<th style="text-align:left; padding:6px 8px;">Last seen</th>' +
-        '<th style="padding:6px 8px;"></th></tr></thead><tbody>' +
+        '<th style="text-align:left; padding:8px 8px;">Worker id</th>' +
+        '<th style="text-align:left; padding:8px 8px;">Issued by</th>' +
+        '<th style="text-align:left; padding:8px 8px;">Last seen</th>' +
+        '<th style="padding:8px 8px;"></th></tr></thead><tbody>' +
         rows.map((t) => {
           const revoked = !!t.revoked_at;
           return '<tr style="opacity:' + (revoked ? "0.45" : "1") + '">' +
-            '<td style="padding:6px 8px; font-weight:600;">' + esc(t.name) +
+            '<td style="padding:8px 8px; font-weight:600;">' + esc(t.name) +
               (revoked ? ' <span class="label-hint">(revoked)</span>' : '') + '</td>' +
-            '<td style="padding:6px 8px;">' + esc(t.created_by || "-") + '</td>' +
-            '<td style="padding:6px 8px;">' +
+            '<td style="padding:8px 8px;">' + esc(t.created_by || "-") + '</td>' +
+            '<td style="padding:8px 8px;">' +
               (t.last_seen_at ? relTime(t.last_seen_at) : "never") + '</td>' +
-            '<td style="padding:6px 8px; text-align:right;">' +
+            '<td style="padding:8px 8px; text-align:right;">' +
               (revoked || !isAdminNow() ? "" :
                 '<button type="button" data-revoke-machine="' + esc(t.name) + '">Revoke</button>') +
             '</td></tr>';
@@ -9412,10 +9422,10 @@
       // Shown once and never again: only the hash is stored.
       $("issuedBox").style.display = "";
       $("issuedBox").innerHTML =
-        '<div class="panel-subtitle" style="margin-bottom:6px;">' +
+        '<div class="panel-subtitle" style="margin-bottom:8px;">' +
         'Copy this now -- only its hash is stored, so it cannot be shown again.</div>' +
-        '<code style="display:block; padding:10px; word-break:break-all; ' +
-        'border:1px solid var(--border, #ccc); border-radius:6px;">' + esc(data.token) + '</code>' +
+        '<code style="display:block; padding:8px; word-break:break-all; ' +
+        'border:1px solid var(--border, #ccc); border-radius:4px;">' + esc(data.token) + '</code>' +
         '<div class="panel-subtitle" style="margin-top:8px;">Present it as <code>Authorization: Bearer</code> ' +
         'from a script or a CI step acting as <code>' + esc(name) + '</code>. A simulation node does not need ' +
         'one issued here: it pairs itself (<code>E3D setup-sim-node &lt;broker-url&gt; --name ' + esc(name) +
@@ -9610,7 +9620,7 @@
     return `<span class="sr-only">Measuring…</span><div aria-hidden="true">`
       + `<div class="storage-total">${skelBar("132px")}</div>`
       + `<div class="storage-sub">${skelBar("62%")}</div>`
-      + `<div class="storage-sub" style="margin-top:10px">${skelBar("94%")}${skelBar("52%")}</div>`
+      + `<div class="storage-sub" style="margin-top:8px">${skelBar("94%")}${skelBar("52%")}</div>`
       + `<table><thead><tr><th>Table</th><th class="num">Rows</th><th class="num">Size</th>`
       + `<th class="num">of which indexes</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
@@ -9668,7 +9678,7 @@
     // the broker keeps: without it the page showed 7 GB for a 1.3 TB broker.
     const ps = d.parts_store;
     const partsHtml = ps && ps.enabled ? `
-      <div class="storage-total" style="margin-top:14px">${formatBytes(ps.bytes)}</div>
+      <div class="storage-total" style="margin-top:12px">${formatBytes(ps.bytes)}</div>
       <div class="storage-sub">Part store (files on disk) · ${Number(ps.objects).toLocaleString()} parts
         ${ps.incoming_bytes ? ` · ${formatBytes(ps.incoming_bytes)} arriving` : ""}
         · ${formatBytes(ps.free_bytes)} free on the volume, ${formatBytes(ps.reserve_bytes)} kept in reserve
@@ -9683,9 +9693,9 @@
       <div class="storage-sub">${esc(d.engine === "postgres" ? "Postgres database" : "SQLite database")}
         ${d.quota_bytes ? ` · ${Number(pct).toFixed(1)}% of the ${formatBytes(d.quota_bytes)} limit` : " · no limit configured"}</div>
       ${d.quota_bytes ? `<div class="storage-meter ${meterClass}"><span style="width:${Number(Math.min(pct, 100)).toFixed(1)}%"></span></div>` : ""}
-      ${d.quota_source ? `<div class="note" style="color:var(--text-muted);font-size:11.5px">limit: ${esc(d.quota_source)}</div>` : ""}
+      ${d.quota_source ? `<div class="note" style="color:var(--text-muted);font-size:12px">limit: ${esc(d.quota_source)}</div>` : ""}
       ${partsHtml}
-      <div class="storage-sub" style="margin-top:10px">
+      <div class="storage-sub" style="margin-top:8px">
         ${Number(d.cases).toLocaleString()} cases${d.bytes_per_case ? ` · about ${formatBytes(d.bytes_per_case)} per case` : ""}
         ${d.overhead_bytes ? ` · ${formatBytes(d.overhead_bytes)} ${d.engine === "postgres" ? "system catalogs and overhead" : "schema and free pages"}` : ""}
         ${fileLine ? ` · ${esc(fileLine)}` : ""}</div>
@@ -9693,7 +9703,7 @@
         <thead><tr><th>Table</th><th class="num">Rows</th><th class="num">Size</th><th class="num">of which indexes</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
-      <div class="note" style="color:var(--text-muted);font-size:11.5px;margin-top:10px">
+      <div class="note" style="color:var(--text-muted);font-size:12px;margin-top:8px">
         Size includes indexes${d.engine === "postgres" ? " and out-of-line (TOAST) data" : ""}.
         ${d.tables.some((t) => t.bytes == null) ? "Per-table sizes need SQLite's dbstat, which this build lacks." : ""}</div>
       ${custodyHtml(custody)}`;
@@ -9710,7 +9720,7 @@
           ? `fields ${x.fields}/${x.fields_expected}`
           : m === "parts" ? `parts ${(x.parts_missing || []).join(" ")}` : m).join(", "))}</td>`
       + `<td class="num">${esc(formatDuration(x.age_seconds))}</td></tr>`).join("");
-    return `<div class="storage-sub" style="margin-top:14px"><strong>Custody</strong> · `
+    return `<div class="storage-sub" style="margin-top:12px"><strong>Custody</strong> · `
       + `${Number(c.stored).toLocaleString()} of ${Number(c.done).toLocaleString()} done cases stored`
       + (waiting ? ` · ${Number(c.missing_archive).toLocaleString()} without the archive on the master`
           + ` · ${Number(c.missing_parts || 0).toLocaleString()} with a mesh or direction not in the store`
@@ -9830,8 +9840,8 @@
     }).join("");
     const first = d.total ? d.offset + 1 : 0, last = d.offset + d.cases.length;
     $("workerBody").innerHTML = `
-      <div>${facts}</div>${flags ? `<div style="margin-top:6px">${flags}</div>` : ""}
-      ${pool && pool.matches ? `<div class="note" style="margin-top:6px">Counts every worker ${esc(pool.matches)}.</div>` : ""}
+      <div>${facts}</div>${flags ? `<div style="margin-top:8px">${flags}</div>` : ""}
+      ${pool && pool.matches ? `<div class="note" style="margin-top:8px">Counts every worker ${esc(pool.matches)}.</div>` : ""}
       <div class="w-filters">${filters}</div>
       ${errors}
       <table><thead><tr><th>Case</th>${pool ? "<th>Worker</th>" : ""}<th>Outcome</th><th>Took</th><th>Ended</th><th>Attempts</th>
@@ -9842,7 +9852,7 @@
         <span>${first}–${last} of ${Number(d.total).toLocaleString()}, newest first</span>
         <button type="button" class="ghost" data-w-page="1" ${last < d.total ? "" : "disabled"}>Older</button>
       </div>
-      <div class="storage-sub" style="margin-top:10px">The last thing the broker's event trail says about ${pool
+      <div class="storage-sub" style="margin-top:8px">The last thing the broker's event trail says about ${pool
         ? "any of this cluster's jobs and each case, and which job said it. A case handed from one job to the next is one row"
         : "this worker and each case"}. "Case now" is where the case is today, which another worker may have changed.</div>`;
   }
@@ -9926,7 +9936,7 @@
     return `<span class="sr-only">Loading the dataset statistics…</span><div class="ds-skel" aria-hidden="true">`
       + `<div class="ds-total">${skelBar("150px")}</div><div class="ds-sub">${skelBar("55%")}</div>`
       + `<div class="ds-note">${skelBar("92%")}${skelBar("48%")}</div>`
-      + `<div class="drawer-section" style="margin-top:18px"><div class="ds-counts">`
+      + `<div class="drawer-section" style="margin-top:16px"><div class="ds-counts">`
       + block(0, 4) + block(1, 3) + block(2, 6) + block(3, 6) + `</div></div>`
       + `<div class="ds-group">${skelBar("90px")}</div>`
       + Array.from({ length: 6 }, (_, i) => metric(i)).join("") + `</div>`;
@@ -10000,7 +10010,7 @@
     const ms = isObj(d.metrics) ? d.metrics : {};
     const keys = Object.keys(ms).filter((k) => isObj(ms[k]));
     const refName = ref ? ref : "all cases";
-    let html = `<div class="ds-legend" style="margin-top:20px">`
+    let html = `<div class="ds-legend" style="margin-top:24px">`
       + `<span><i style="background:var(--primary);opacity:.72"></i>${esc(refName)}</span>`
       + (ref ? `<span><i style="border:1px solid var(--text-muted);height:6px"></i>all cases (shape)</span>` : "")
       + `<span><i style="border-top:1px dashed var(--text-secondary);height:0;border-radius:0"></i>median</span>`
@@ -10090,7 +10100,7 @@
       + `statistics computed ${finite(d.generated_at) ? esc(relTime(Number(d.generated_at))) : "—"}; the broker recomputes them at most once a minute</div>`
       + `<div class="ds-note">Metrics grow as nodes run cases: <b>n</b> = cases a node has reported so far. `
       + `Site, urban-form and mesh numbers arrive while a case runs; run times only once it is done.</div>`
-      + `<div class="drawer-section" style="margin-top:18px"><div class="ds-counts">`
+      + `<div class="drawer-section" style="margin-top:16px"><div class="ds-counts">`
       + barListHtml("State", c.state, { state: true })
       + barListHtml("Split", c.split)
       + barListHtml("LCZ", c.lcz, { natural: true })
@@ -10933,12 +10943,12 @@
     // last failed with), not a table -- so that is the shape that waits.
     let lines = "";
     for (let i = 0; i < 4; i++) {
-      lines += `<div style="display:flex;align-items:center;gap:6px;margin-top:4px">`
+      lines += `<div style="display:flex;align-items:center;gap:8px;margin-top:4px">`
         + skelBar("150px", "18px", "skel-block", "flex:none;")
         + skelBar(Math.round(55 * SKEL_VARY[i]) + "%") + `</div>`;
     }
     $("reopenResult").innerHTML = `<span style="font-size:12px;color:var(--text-muted)">scanning…</span>`
-      + `<div aria-hidden="true" style="margin-top:6px">${skelBar("min(300px, 70%)")}${lines}</div>`;
+      + `<div aria-hidden="true" style="margin-top:8px">${skelBar("min(300px, 70%)")}${lines}</div>`;
     setBusy($("reopenResult"), true);
     $("reopenFixBtn").style.display = "none";
     try {
@@ -11031,7 +11041,7 @@
     b.disabled = true;
     respecScanned = null;
     $("respecResult").innerHTML = `<span style="font-size:12px;color:var(--text-muted)">scanning…</span>`
-      + `<div aria-hidden="true" style="margin-top:6px">${skelBar("min(300px, 70%)")}</div>`;
+      + `<div aria-hidden="true" style="margin-top:8px">${skelBar("min(300px, 70%)")}</div>`;
     setBusy($("respecResult"), true);
     $("respecFixBtn").style.display = "none";
     try {

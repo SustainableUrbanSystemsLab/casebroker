@@ -8,6 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.75] - 2026-12-28
+
+### Changed
+
+- **One small set of sizes across the dashboard.** Five text sizes instead of fifteen, two corner
+  radii, six gaps, and two button heights: 28px in rows, toolbars and panel heads, 36px elsewhere.
+  A test keeps new sizes on the scale. The settings tabs fit on one row again.
+- **The fleet table repeats less.** The usual build and recipes are greyed, so a worker on another
+  build stands out. A machine that cannot run cases gives its reason under *Needs attention* only,
+  unless more than three are listed there as one line.
+
 ## [0.49.74] - 2026-12-28
 
 ### Added
