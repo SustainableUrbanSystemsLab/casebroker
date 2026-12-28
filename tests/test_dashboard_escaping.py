@@ -135,6 +135,7 @@ def test_badge_escapes_both_positions():
     m = re.search(r"function badge\(state\)\s*\{(.+?)\n  \}", src, re.S)
     assert m, "badge() not found"
     body = m.group(1)
+    # The text is the state, or this file's own words for a leased one.
     assert body.count("esc(state)") >= 2, (
         "badge() must escape `state` in the attribute AND the text")
 

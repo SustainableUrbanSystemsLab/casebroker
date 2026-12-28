@@ -3,22 +3,28 @@
 `GET /` serves a small ops UI — no build step, one HTML file, no dependency on
 anything outside the broker's own API:
 
-- campaign status (counts by state and by split, expired leases, 24h throughput, ETA),
-  auto-refreshing every 60s by default
+- campaign status: how many cases are done and about how long the rest take, the counts by
+  state, and done per split when there is more than one; auto-refreshing every 60s by default.
+  A leased case reads *in flight*; the API and the `#state=leased` link keep the word `leased`
+- **Needs attention**, only while something does: a machine that cannot run cases or takes none,
+  quarantined cases, a worker that stopped reporting while it holds a case, one the broker
+  drained by itself, a worker id two nodes share, expired leases, and a build that is blocked,
+  failed to install or is stuck behind its target. Each line has the button that leads to it.
+  A worker that is merely offline is not listed: every SLURM job that ends goes offline
 - the worker table, including which host/cluster each worker actually ran on, and
   **why a machine takes no cases**: *Cannot run cases* with the node's own words under
   it (`the disk holding … has 11.7 GB free, under the 20.0 GB a case needs`, a container
   engine that is not running, no MPI) and since when; *Not taking cases* for an older
   build that cannot say why but goes on asking what to run and never for a case. The
-  fleet cards count both as *can't run* rather than *offline*.
+  cluster counts above the table show both as *can't run* rather than *offline*.
   Each worker's host line has the machine's **CPU in use** (all of it, not only the node's
   solve: a lab workstation somebody is working at shows), as the node last measured it;
   nothing once the measurement is a quarter of an hour old. **Queued jobs** the scheduler
-  holds for a cluster are listed after the workers -- *job 4711 · Queued · behind
-  higher-priority jobs · starts ~Sat 13:57* -- from the cluster's queue report, since a job
+  holds for a cluster are listed after the workers -- *job 4711, Queued, behind
+  higher-priority jobs, starts ~Sat 13:57* -- from the cluster's queue report, since a job
   that has not started has never called the broker.
-  A worker's list icon opens every case it took; a **cluster's chip**, or its name on a fleet
-  card, opens every case any of that cluster's jobs took (`#cluster=Phoenix`), including jobs
+  A worker's list icon opens every case it took; a **cluster's chip**, or its name above the
+  table, opens every case any of that cluster's jobs took (`#cluster=Phoenix`), including jobs
   that ended and left the table -- one row per case, naming the job that last touched it. A job
   counts if it declared the cluster in any letter case or its id is under `phoenix-` / `ice-`,
   so PACE jobs from the retired Python worker, and from E3D builds that declared no cluster,
