@@ -8,6 +8,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
 
+## [0.49.74] - 2026-12-28
+
+### Added
+
+- **The dashboard opens with what needs attention.** A list above the fleet names the machines that
+  cannot run or take no cases, quarantined cases, a silent worker that still holds a case, workers
+  the broker drained by itself, duplicated worker ids, expired leases, and builds that are blocked,
+  failed or stuck, each with the button that leads to it. It is absent when there is nothing to do;
+  an ended SLURM job and a rollout under way are not problems and are not listed.
+
+### Changed
+
+- **A quieter dashboard.** One headline ("3,214 of 5,000 cases done"), one bar and one line of counts
+  replace seven cards that repeated each other. Fleet and Cases are plain tables: no boxes in boxes,
+  no uppercase headings, colour only where something is wrong. Pending is grey, not amber, because
+  waiting is not a warning; *leased* reads *in flight*. The worker table shows *Last seen* under
+  *Status*. The header has words instead of icons. On a phone both tables stack instead of
+  scrolling sideways.
+
 ## [0.49.73] - 2026-12-27
 
 ### Changed

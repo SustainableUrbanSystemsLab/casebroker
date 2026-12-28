@@ -63,15 +63,15 @@ def test_a_worker_row_says_what_it_is_holding():
     html = (ROOT / "casebroker" / "static" / "dashboard.html").read_text(encoding="utf-8")
     block = html[html.index("const WORKER_COLUMNS = ["):]
     block = block[:block.index("];")]
-    assert len(re.findall(r'\["[^"]+",\s*"[^"]+"\]', block)) == 9
+    assert len(re.findall(r'\["[^"]+",\s*"[^"]+"\]', block)) == 8
 
     row = html[html.index('$("workersBody").innerHTML'):]
     row = row[:row.index("}).join")]
-    assert row.count("<td") == 9, f"the workers row draws {row.count('<td')} cells"
+    assert row.count("<td") == 8, f"the workers row draws {row.count('<td')} cells"
     # ...and so does a queued job's row, listed after the workers.
     queued = html[html.index('<tr class="queued-job">'):]
     queued = queued[:queued.index("</tr>")]
-    assert queued.count("<td") == 9, f"a queued job's row draws {queued.count('<td')} cells"
+    assert queued.count("<td") == 8, f"a queued job's row draws {queued.count('<td')} cells"
     assert "w.current_case" in html and "w.current_progress" in html
 
 

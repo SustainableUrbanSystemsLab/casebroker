@@ -117,8 +117,9 @@ def test_the_workers_table_sorts_every_column_it_draws():
     labels = re.findall(r'\["([^"]+)",\s*"([^"]+)"\]', block)
     # 9: the Build column added one, the Reliability column (done / done+failed)
     # was dropped, and so were the Done and Failed counts themselves (2026-09-24;
-    # /v1/status still carries them); the Recipes column added one (2026-10-10).
-    assert len(labels) == 9, f"the workers table draws {len(labels)} headers"
+    # /v1/status still carries them); the Recipes column added one (2026-10-10);
+    # Last seen went under Status, which already sorted by it (2026-12-28).
+    assert len(labels) == 8, f"the workers table draws {len(labels)} headers"
     # Status is a reading of last_seen; it has to sort by something real rather
     # than by a missing field.
     by_label = dict(labels)

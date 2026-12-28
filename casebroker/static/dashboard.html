@@ -49,6 +49,7 @@
     --primary: #0969da;
     --primary-light: #ddf4ff;
     --primary-hover: #0860ca;
+    --pending: #d1d5db;                       /* gray-300: waiting is not a warning */
     --warn: #9a6700;
     --warn-light: #fff8c5;
     --bad: #d1242f;
@@ -128,6 +129,7 @@
     --primary: #539bf5;
     --primary-light: rgba(65, 132, 228, 0.1);
     --primary-hover: #6cb6ff;
+    --pending: #484f58;                       /* zinc-700 */
     --warn: #c69026;
     --warn-light: rgba(174, 124, 20, 0.15);
     --bad: #e5534b;
@@ -193,10 +195,7 @@
 
   /* Header */
   header {
-    /* canvas.inset, not canvas.overlay: GitHub's global nav sits DARKER than the
-       page ground it floats over, not lighter. Using --surface made the bar the
-       brightest band on the screen, which is backwards. */
-    background: var(--surface-elevated);
+    background: var(--surface);
     border-bottom: 1px solid var(--border);
     position: sticky;
     top: 0;
@@ -223,19 +222,6 @@
   .brand-group:hover .brand-title {
     color: var(--primary);
   }
-  .brand-logo {
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-    /* Flat, and the same mark as the favicon in <head>: one green tile, the wind in
-       white, in both themes -- no gradient, no shadow. */
-    background: #2da44e;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #ffffff;
-  }
-  .brand-logo svg { width: 18px; height: 18px; }
   .brand-title {
     margin: 0;
     font-size: 16px;
@@ -246,11 +232,7 @@
     gap: 8px;
   }
   .brand-badge {
-    font-size: 10.5px;
-    padding: 2px 7px;
-    border-radius: 6px;
-    background: var(--surface-elevated);
-    border: 1px solid var(--border);
+    font-size: 11px;
     color: var(--text-muted);
     font-family: var(--font-mono);
     font-weight: 500;
@@ -265,10 +247,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 4px 10px;
-    border-radius: 9999px;
-    background: var(--surface-elevated);
-    border: 1px solid var(--border);
+    color: var(--text-secondary);
     font-weight: 500;
   }
   /* As wide as the widest word of a load, whichever it is showing: a reload
@@ -313,12 +292,19 @@
      screen. One row now: the title short, the version badge gone (Settings
      still names the build), the pill down to its dot, the icons tight. */
   @media (max-width: 640px) {
-    .hide-sm, .brand-badge, .brand-logo, #connText { display: none !important; }
+    .hide-sm, .brand-badge, #connText { display: none !important; }
     .header-inner { padding: 6px 12px; gap: 8px; flex-wrap: nowrap; }
     .brand-title { font-size: 15px; white-space: nowrap; }
     .header-meta { gap: 6px; }
     .conn-pill { padding: 6px; }
     .header-actions { gap: 2px; }
+  }
+
+  /* The header's actions are words; a phone has room for their icons only. */
+  .header-actions .ico { display: none; }
+  @media (max-width: 640px) {
+    .header-actions .ico { display: block; }
+    .header-actions .txt { display: none; }
   }
 
   /* Main Container */
@@ -332,18 +318,10 @@
 
   /* Panels / Cards */
   .panel {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 20px 22px;
-    margin-bottom: 20px;
-    box-shadow: var(--shadow-sm);
-    transition: box-shadow 0.2s ease;
-  }
-  .panel:hover {
-    box-shadow: var(--shadow);
+    margin-bottom: 44px;
   }
   .panel-header {
+    min-height: 30px;   /* a button arriving in it moves nothing */
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -357,11 +335,8 @@
     gap: 8px;
   }
   .panel h2 {
-    font-size: 13px;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--text-secondary);
-    font-weight: 700;
+    font-size: 17px;
+    font-weight: 600;
     margin: 0;
     display: flex;
     align-items: center;
@@ -626,9 +601,7 @@
     padding: 16px 20px; border-bottom: 1px solid var(--border);
   }
   .drawer-head h2 {
-    margin: 0; font-size: 13px; font-weight: 700;
-    letter-spacing: 0.06em; text-transform: uppercase;
-    color: var(--text-secondary);
+    margin: 0; font-size: 17px; font-weight: 600;
   }
   .drawer-tabs {
     display: flex; gap: 2px; padding: 10px 14px 0;
@@ -644,10 +617,8 @@
   .drawer-tab:hover { color: var(--text-primary); background: var(--surface-hover); }
   .drawer-tab[aria-selected="true"] { color: var(--brand); border-bottom-color: var(--brand); }
   .drawer-body { overflow-y: auto; flex: 1; padding: 18px 20px 28px; }
-  /* The panels moved in here keep their ids and their scripts; what they lose
-     is the card chrome, which would be a box inside a box. */
-  .drawer-body .panel { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; }
-  .drawer-body .panel:hover { box-shadow: none; }
+  .drawer-body .panel { margin: 0; }
+  .drawer-body .panel h2 { font-size: 15px; }
   /* A title and its subtitle sit side by side on the wide page; at drawer width
      that leaves the heading wrapping in a narrow column with the sentence beside
      it. The header itself stays flex, so "signed in as ..." keeps its
@@ -709,26 +680,14 @@
   }
   .num.alert { color: var(--bad); }
 
-  .fleet-queue {
-    display: flex; flex-wrap: wrap; gap: 10px;
-    margin-bottom: 14px; padding-bottom: 12px;
-    border-bottom: 1px solid var(--border);
-  }
-  .fleet-card {
-    flex: 1 1 190px; min-width: 175px;
-    border: 1px solid var(--border); border-radius: 6px;
-    padding: 9px 12px; background: var(--surface-elevated);
-  }
-  .fleet-card .fc-name {
-    font-size: 11.5px; font-weight: 600; letter-spacing: 0.04em;
-    text-transform: uppercase; color: var(--text-muted);
-    display: flex; align-items: center; justify-content: space-between;
-  }
+  .fleet-queue { display: flex; flex-wrap: wrap; gap: 10px 36px; margin-bottom: 14px; }
+  .fleet-card { font-size: 13px; }
+  .fleet-card .fc-name { font-weight: 600; display: flex; align-items: baseline; gap: 10px; }
   .fleet-card .fc-open {
-    all: unset; cursor: pointer; font: inherit; letter-spacing: inherit; text-transform: inherit;
-    color: var(--text-secondary); border-bottom: 1px dotted currentColor;
+    all: unset; cursor: pointer; font: inherit;
+    border-bottom: 1px dotted currentColor;
   }
-  .fleet-card .fc-open:hover { color: var(--text-primary); }
+  .fleet-card .fc-open:hover { color: var(--primary); }
   .fleet-card .fc-open:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
   .fleet-card .fc-right { display: inline-flex; align-items: center; gap: 6px; }
   .fleet-card .fc-dismiss {
@@ -737,11 +696,10 @@
   }
   .fleet-card .fc-dismiss:hover { color: var(--bad); background: var(--surface-hover, rgba(127,127,127,0.15)); }
   .fleet-card .fc-dismiss:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-  .fleet-card .fc-nums { display: flex; gap: 16px; margin-top: 5px; align-items: baseline; }
-  .fleet-card .fc-n { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .fleet-card .fc-lbl { font-size: 11px; color: var(--text-muted); margin-left: 4px; }
-  .fleet-card .fc-age { font-size: 10.5px; font-family: var(--font-mono); }
-  .fleet-card.stale { border-style: dashed; }
+  .fleet-card .fc-nums { display: flex; gap: 14px; align-items: baseline; }
+  .fleet-card .fc-n { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .fleet-card .fc-lbl { color: var(--text-secondary); margin-left: 4px; }
+  .fleet-card .fc-age { font-size: 12px; font-weight: 400; }
   /* Why a worker will not take a case, under its status badge: the node's own words. */
   .worker-unfit { font-size: 11px; line-height: 1.4; color: var(--bad); max-width: 44ch; margin-top: 4px; white-space: normal; }
   .fleet-card.stale .fc-n, .fleet-card.stale .fc-name { color: var(--text-muted); }
@@ -810,104 +768,46 @@
   .wf-empty { font-size: 12px; color: var(--text-secondary); line-height: 1.6; max-width: 70ch; }
   .wf-empty .mono, #tab-prefs .mono { font-family: var(--font-mono); font-size: 11.5px; word-break: break-all; }
 
-  /* KPI Stats Grid */
-  .stats-grid {
-    display: grid;
-    /* SEVEN across, because seven is what this row renders: total, done,
-       leased, pending, quarantined, remaining, and the SLURM queue. The rule
-       below used to say eight, which left a permanently empty column and made
-       every card narrower than it needed to be.
-       The minimum is 150px so the set still fits on one line down to a ~1175px
-       viewport; below that it wraps, which is the right tradeoff -- the one
-       thing this row is for is reading the campaign's state as a single set. */
-    grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
-    gap: 12px;
-    margin-bottom: 20px;
+  /* The campaign in one line, the bar, and the counts that make it up. */
+  .campaign-head {
+    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+    gap: 8px 24px; min-height: 38px;
   }
-  /* 7 x 150 + 6 x 12 gaps = 1192, plus main's 40px of side padding = 1232. The
-     breakpoint sits just above that, so every common laptop width (1280, 1366,
-     1440, 1512, 1920) gets the full row by default rather than by luck. */
-  @media (min-width: 1240px) {
-    .stats-grid { grid-template-columns: repeat(7, 1fr); }
-  }
-  .stat-card {
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 14px 16px;
-    background: var(--surface-elevated);
-    position: relative;
-    overflow: hidden;
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
-  }
-  /* The state's colour lives in a 6px dot beside its label -- the size GitHub
-     uses for a language dot -- instead of a 3px bar across the whole tile. Same
-     information, a fraction of the ink. */
-  .stat-card .label::after {
-    content: "";
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--border);
-    flex: none;
-  }
-  .stat-card.total .label::after       { background: var(--text-muted); }
-  .stat-card.done .label::after        { background: var(--accent); }
-  .stat-card.leased .label::after      { background: var(--primary); }
-  .stat-card.pending .label::after     { background: var(--warn); }
-  .stat-card.quarantined .label::after { background: var(--bad); }
-  .stat-card.queued .label::after        { background: var(--primary); }
-  /* A stale snapshot is drawn as provisional, not as a number to act on. */
-  .stat-card.queued.nonzero-stale { border-style: dashed; }
+  .campaign-now { font-size: 30px; line-height: 1.25; letter-spacing: -0.02em; color: var(--text-muted);
+                  font-variant-numeric: tabular-nums; }
+  .campaign-now b { font-weight: 600; color: var(--text-primary); }
+  .campaign-side { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; color: var(--text-secondary); }
+  .campaign-side button { padding: 6px 0; }
+  #campaignProgressBar { gap: 2px; margin: 16px 0 12px; }
+  .counts, .splits { display: flex; flex-wrap: wrap; gap: 6px 26px; font-variant-numeric: tabular-nums; }
+  .counts { font-size: 14px; color: var(--text-secondary); }
+  .counts b { font-weight: 600; color: var(--text-primary); }
+  .counts .alert b { color: var(--bad); }
+  .counts .stale, .counts .stale b { color: var(--text-muted); }
+  .counts i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 7px; }
+  .splits { margin-top: 10px; color: var(--text-muted); }
 
-  .stat-card .label {
-    font-size: 11.5px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .stat-card .value {
-    font-size: 26px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
-    margin-top: 4px;
-  }
-  .stat-card .value { color: var(--text-primary); }
-  .stat-card.quarantined.nonzero .value { color: var(--bad); }
-  .stat-card .subtext {
-    font-size: 11px;
-    color: var(--text-muted);
-    margin-top: 4px;
-    font-weight: 500;
+  /* Needs attention: only what somebody should act on, so it is absent on a good day. */
+  .attention { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); overflow: hidden; }
+  .att-item { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px;
+              padding: 12px 16px; border-left: 4px solid var(--warn); }
+  .att-item.bad { border-left-color: var(--bad); }
+  .att-item + .att-item { border-top: 1px solid var(--border); }
+  .att-title { font-weight: 600; }
+  .att-text { color: var(--text-secondary); overflow-wrap: anywhere; }
+  .att-item button { flex: none; padding: 6px 12px; font-weight: 500; }
+  @media (max-width: 640px) {
+    .campaign-now { font-size: 25px; }
+    .att-item { flex-direction: column; align-items: flex-start; }
   }
 
   /* Progress Bar */
-  .campaign-progress {
-    background: var(--surface-elevated);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 14px 16px;
-    margin-bottom: 20px;
-  }
-  .progress-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 8px;
-    font-size: 12.5px;
-    font-weight: 600;
-  }
   .progress-bar-wrap {
-    height: 12px;
+    height: 10px;
     background: var(--border-subtle);
     border-radius: 999px;
     overflow: hidden;
     display: flex;
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1);
   }
   .progress-segment {
     height: 100%;
@@ -916,7 +816,7 @@
   /* The first answer after a skeleton: drawn at its widths, not grown to them
      (renderStatus says why). */
   .progress-bar-wrap.no-anim .progress-segment { transition: none; }
-  .progress-bar-wrap.thin { height: 6px; box-shadow: none; }
+  .progress-bar-wrap.thin { height: 4px; }
   /* The unit under way. Not a fabricated fill: a translucent band the width of
      that one unit, with the barber-pole motion every progress indicator since
      the 1990s has used for "working, duration unknown". */
@@ -935,39 +835,17 @@
   }
   .progress-caption {
     display: flex; justify-content: space-between; gap: 8px; align-items: baseline;
-    margin-top: 4px; font-size: 10.5px; color: var(--text-muted);
+    margin-top: 4px; font-size: 12px; color: var(--text-muted);
   }
   .progress-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .progress-pct { flex: none; font-variant-numeric: tabular-nums; }
   .progress-segment.done { background: var(--accent); }
   .progress-segment.leased { background: var(--primary); }
-  .progress-segment.pending { background: var(--warn); }
+  .progress-segment.pending { background: var(--pending); }
   .progress-segment.quarantined { background: var(--bad); }
-  .progress-legend {
-    display: flex;
-    gap: 16px;
-    margin-top: 10px;
-    font-size: 11.5px;
-    color: var(--text-secondary);
-    flex-wrap: wrap;
-  }
-  .legend-item {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .legend-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-  }
-
   /* Tables */
   .table-wrap {
     overflow-x: auto;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--surface);
   }
   table {
     border-collapse: collapse;
@@ -976,23 +854,20 @@
     text-align: left;
   }
   thead {
-    background: var(--surface-elevated);
     border-bottom: 1px solid var(--border);
   }
   th {
-    padding: 10px 14px;
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    padding: 8px 16px 8px 0;
+    font-size: 13px;
+    font-weight: 500;
     color: var(--text-muted);
     white-space: nowrap;
   }
   td {
-    padding: 10px 14px;
-    border-bottom: 1px solid var(--border-subtle);
+    padding: 11px 16px 11px 0;
+    border-bottom: 1px solid var(--border);
     color: var(--text-secondary);
-    vertical-align: middle;
+    vertical-align: top;
   }
   tr:last-child td { border-bottom: none; }
   tr:hover td { background: var(--surface-hover); }
@@ -1012,30 +887,56 @@
     .table-wrap code.inline { display: inline-block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
     .table-wrap .chip { max-width: 160px; }
     .table-wrap .worker-unfit { white-space: normal; min-width: 180px; }
-    .progress-header { flex-wrap: wrap; gap: 2px 12px; }
-    .progress-header > span { white-space: nowrap; }
-    .progress-legend { flex-wrap: wrap; gap: 4px 12px; }
-    .stat-card { padding: 12px; }
-    .stat-card .label, .stat-card .subtext { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .stat-card .label { font-size: 10.5px; letter-spacing: 0.03em; }
   }
 
-  /* Badges */
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 8px;
-    border-radius: 6px;
-    font-size: 11px;
-    font-weight: 600;
-    font-family: var(--font-mono);
-    text-transform: lowercase;
+  /* The two main tables stack on a phone: who and how it is on the first line, what it
+     is doing under it. The headings stay, as a row to sort by. !important because
+     the page shows a table with an inline display. */
+  @media (max-width: 640px) {
+    #workersTable, #casesTable, #workersTable > *, #casesTable > * { display: block !important; }
+    #workersHead > tr, #casesHead > tr { display: flex; overflow-x: auto; }
+    #workersHead th, #casesHead th { padding: 8px 14px 8px 0; }
+    #workersBody > tr, #casesBody > tr:not(.caseDetailRow) {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px;
+      height: auto !important; padding: 12px 0; border-bottom: 1px solid var(--border);
+    }
+    #workersBody > tr > td, #casesBody > tr > td { padding: 0; border: 0; min-width: 0; }
+    #workersBody > tr > td:nth-child(even), #casesBody > tr > td:nth-child(2),
+    #casesBody > tr > td:nth-child(9) { text-align: right; }
+    /* id, status / host, cluster / working on / build, recipes. */
+    #workersBody > tr > td:nth-child(1) { order: 1; }
+    #workersBody > tr > td:nth-child(4) { order: 2; white-space: normal; max-width: 52vw; }
+    #workersBody > tr > td:nth-child(2) { order: 3; text-align: left; }
+    #workersBody > tr > td:nth-child(3) { order: 4; text-align: right; }
+    #workersBody > tr > td:nth-child(5) { order: 5; grid-column: 1 / -1; }
+    #workersBody > tr > td:nth-child(6) { order: 6; text-align: left; }
+    #workersBody > tr > td:nth-child(7) { order: 7; justify-self: end; }
+    #workersBody > tr > td:nth-child(7) > div { min-width: 0 !important; }
+    #workersBody > tr > td:nth-child(8), #workersBody > .queued-job > td:nth-child(2),
+    #workersBody > .queued-job > td:nth-child(6), #workersBody > .queued-job > td:nth-child(7) { display: none; }
+    /* id, state / city, updated / progress; the rest is in the case, one tap away. */
+    #casesBody > tr > td:nth-child(1) { order: 1; }
+    #casesBody > tr > td:nth-child(2) { order: 2; }
+    #casesBody > tr > td:nth-child(5) { order: 3; }
+    #casesBody > tr > td:nth-child(9) { order: 4; }
+    #casesBody > tr > td:nth-child(8) { order: 5; grid-column: 1 / -1; white-space: normal; }
+    #casesBody > tr > td.none, #casesBody > tr > td:nth-child(3), #casesBody > tr > td:nth-child(4),
+    #casesBody > tr > td:nth-child(6), #casesBody > tr > td:nth-child(7) { display: none; }
+    #casesBody > tr.caseDetailRow:not(.closed), #casesBody > tr.caseDetailRow > td { display: block; }
   }
-  .badge.done { background: var(--accent-light); color: var(--accent); }
-  .badge.leased { background: var(--primary-light); color: var(--primary); }
-  .badge.pending { background: var(--warn-light); color: var(--warn); }
-  .badge.quarantined { background: var(--bad-light); color: var(--bad); }
+
+  /* Badges: the state as a word. Colour is for what needs a look, plus the blue of work in flight. */
+  .badge {
+    display: inline-block;
+    font-weight: 500;
+  }
+  .badge::first-letter { text-transform: uppercase; }
+  .badge + .badge { margin-left: 10px; }
+  .badge.done { color: var(--text-primary); }
+  .badge.leased { color: var(--primary); }
+  .badge.pending, .badge.offline { color: var(--text-muted); }
+  .badge.warn { color: var(--warn); }
+  .badge.quarantined { color: var(--bad); }
   /* A worker's build chip and its "→ target · stuck" badge share a cell, and the
      badge wraps under the chip; with no gap the two touched. */
   code.inline + .badge { margin-top: 4px; }
@@ -1057,6 +958,10 @@
   /* A cluster's chip opens every case its jobs took (the worker drawer, #cluster=). */
   .chip-open { cursor: pointer; font-family: inherit; }
   .chip-open:hover { color: var(--text-primary); border-color: var(--text-muted); }
+  /* In a table an id, a host or a build is text; a box round each made every cell shout. */
+  .table-wrap .chip, .table-wrap code.inline { background: none; border: 0; padding: 0; font-size: 12.5px; }
+  .table-wrap .chip-open { font-size: 13px; text-decoration: underline dotted; text-underline-offset: 3px; }
+  #workersTable code.inline, #workersTable .chip { white-space: nowrap; }
   /* One line wherever there is room for it; a phone may wrap. */
   #etaText { white-space: nowrap; }
   @media (max-width: 640px) { #etaText { white-space: normal; } }
@@ -1075,7 +980,7 @@
   }
   code.inline.case-id {
     display: inline-block;
-    max-width: 120px;
+    max-width: 150px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1157,6 +1062,11 @@
       position: sticky; left: 20px; width: calc(100vw - 128px);
     }
   }
+  /* Under 641 px the rows are stacked and as wide as the screen: nothing to pin. */
+  @media (max-width: 640px) {
+    .caseDetail .detail-grid, .caseDetail .pct-card { position: static; width: auto; }
+    #casesBody > tr.caseRow.open, #casesBody > tr.caseRow:hover { background: var(--surface-elevated); }
+  }
 
   /* -- Mesh & Solve card ------------------------------------------------------ */
   .ms-sec + .ms-sec { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-subtle); }
@@ -1204,7 +1114,7 @@
   .ms-finished .mono { font-family: var(--font-mono); color: var(--text-primary); overflow: hidden;
                        text-overflow: ellipsis; white-space: nowrap; }
   .ms-finished .it { color: var(--text-muted); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .ms-sublabel { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  .ms-sublabel { font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em;
                  color: var(--text-muted); margin-top: 10px; }
 
   /* -- Residual curves (the Solve card) ------------------------------------------
@@ -1272,7 +1182,7 @@
   .pct-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 10px 18px; }
   /* A narrow card scrolls its per-mesh table rather than spilling it. */
   .ms-scroll { overflow-x: auto; }
-  .pct-group { grid-column: 1 / -1; font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+  .pct-group { grid-column: 1 / -1; font-size: 10.5px; font-weight: 700;
                letter-spacing: 0.05em; color: var(--text-muted); margin-top: 6px;
                padding-bottom: 3px; border-bottom: 1px solid var(--border-subtle); }
   .pct-group:first-child { margin-top: 0; }
@@ -1293,7 +1203,7 @@
   .ds-sub { color: var(--text-secondary); font-size: 12.5px; margin-top: 2px; }
   .ds-note { color: var(--text-muted); font-size: 11.5px; margin-top: 6px; line-height: 1.45; }
   .ds-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px 22px; }
-  .ds-h { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  .ds-h { font-size: 11px; font-weight: 700; letter-spacing: 0.05em;
           color: var(--text-muted); margin: 0 0 6px; }
   .ds-bars { display: grid; grid-template-columns: minmax(0, max-content) minmax(40px, 1fr) auto;
              gap: 3px 8px; align-items: center; font-size: 12px; }
@@ -1336,7 +1246,6 @@
   .detail-card h3 {
     margin: 0 0 10px;
     font-size: 11.5px;
-    text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--text-muted);
     font-weight: 700;
@@ -1529,13 +1438,6 @@
 <header>
   <div class="header-inner">
     <a class="brand-group" href="/" title="Dashboard home">
-      <div class="brand-logo" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/>
-          <path d="M9.6 4.6A2 2 0 1 1 11 8H2"/>
-          <path d="M12.6 19.4A2 2 0 1 0 14 16H2"/>
-        </svg>
-      </div>
       <div>
         <h1 class="brand-title">
           E3D <span class="hide-sm">Simulation&nbsp;</span>Broker
@@ -1553,9 +1455,9 @@
       <div class="header-actions">
         <!-- Admins only (display is set from /v1/auth/state): makes a read-only link
              and sends it. A button's own display wins over the hidden attribute. -->
-        <button id="shareBtn" class="subtle icon-btn" title="Send a read-only link"
-                aria-label="Send a read-only link" style="display:none">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        <button id="shareBtn" class="subtle" title="Share a read-only link"
+                aria-label="Share a read-only link" style="display:none">
+          <svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="18" cy="5" r="3"></circle>
             <circle cx="6" cy="12" r="3"></circle>
@@ -1563,10 +1465,11 @@
             <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
             <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
           </svg>
+          <span class="txt">Share</span>
         </button>
-        <button id="datasetBtn" class="subtle icon-btn" title="Dataset statistics"
+        <button id="datasetBtn" class="subtle" title="Dataset statistics"
                 aria-label="Dataset statistics" aria-haspopup="dialog" aria-expanded="false">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          <svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                stroke-linecap="round" aria-hidden="true">
             <line x1="3" y1="21" x2="21" y2="21"></line>
             <line x1="6" y1="17" x2="6" y2="12"></line>
@@ -1574,22 +1477,25 @@
             <line x1="15" y1="17" x2="15" y2="9"></line>
             <line x1="19.5" y1="17" x2="19.5" y2="14"></line>
           </svg>
+          <span class="txt">Dataset</span>
         </button>
-        <button id="storageBtn" class="subtle icon-btn" title="Storage"
+        <button id="storageBtn" class="subtle" title="Storage"
                 aria-label="Storage" aria-haspopup="dialog" aria-expanded="false">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <ellipse cx="12" cy="5" rx="8" ry="3"></ellipse>
             <path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"></path>
             <path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"></path>
           </svg>
+          <span class="txt">Storage</span>
         </button>
         <span class="gear-wrap">
-          <button id="settingsBtn" class="subtle icon-btn" title="Settings"
+          <button id="settingsBtn" class="subtle" title="Settings"
                   aria-label="Settings" aria-haspopup="dialog" aria-expanded="false">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="3"></circle>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
             </svg>
+          <span class="txt">Settings</span>
           </button>
           <span id="settingsDot" class="gear-dot" hidden title="Setup is not finished"></span>
         </span>
@@ -1671,22 +1577,16 @@
 
   <!-- Campaign Status Panel -->
   <section class="panel" id="statusPanel">
-    <div class="panel-header">
-      <div class="panel-title-group">
-        <h2>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-          </svg>
-          Campaign Status
-        </h2>
-      </div>
+    <h2 class="sr-only">Campaign</h2>
+    <div class="campaign-head">
+      <div id="progressPct" class="campaign-now"></div>
       <!-- The refresh controls follow the data they refresh. They used to sit
            in the connection panel, which is now a drawer -- and a countdown
            nobody can see is not a countdown. -->
-      <div style="margin-left:auto; display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
-        <div id="expiredBannerWrap"></div>
-        <button id="refresh" type="button" title="Refresh now; countdown to auto-refresh.">
-          <svg id="refreshIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+      <div class="campaign-side">
+        <span id="etaText"></span>
+        <button id="refresh" type="button" class="subtle" title="Refresh now; countdown to auto-refresh.">
+          <svg id="refreshIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
             <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
           </svg>
           Refresh
@@ -1705,89 +1605,36 @@
     </div>
 
     <div id="statusBody" style="display:none">
-      <!-- High level visual progress bar -->
-      <div class="campaign-progress">
-        <div class="progress-header">
-          <span>Campaign progress</span>
-          <span id="progressPct" style="font-family: var(--font-mono); color: var(--text-secondary);">0%</span>
-        </div>
-        <div class="progress-bar-wrap" id="campaignProgressBar">
-          <div class="progress-segment done" id="progDone" style="width: 0%" title="Done"></div>
-          <div class="progress-segment leased" id="progLeased" style="width: 0%" title="Leased"></div>
-          <div class="progress-segment pending" id="progPending" style="width: 0%" title="Pending"></div>
-          <div class="progress-segment quarantined" id="progQuarantined" style="width: 0%" title="Quarantined"></div>
-        </div>
-        <div class="progress-legend">
-          <span class="legend-item"><span class="legend-dot" style="background:var(--accent)"></span> Done</span>
-          <span class="legend-item"><span class="legend-dot" style="background:var(--primary)"></span> Leased</span>
-          <span class="legend-item"><span class="legend-dot" style="background:var(--warn)"></span> Pending</span>
-          <span class="legend-item"><span class="legend-dot" style="background:var(--bad)"></span> Quarantined</span>
-        </div>
+      <div class="progress-bar-wrap" id="campaignProgressBar">
+        <div class="progress-segment done" id="progDone" style="width: 0%" title="Done"></div>
+        <div class="progress-segment leased" id="progLeased" style="width: 0%" title="In flight"></div>
+        <div class="progress-segment quarantined" id="progQuarantined" style="width: 0%" title="Quarantined"></div>
+        <div class="progress-segment pending" id="progPending" style="width: 0%" title="Pending"></div>
       </div>
-
-      <!-- KPI Stat Cards -->
-      <div class="stats-grid" id="stateStats"></div>
-
-      <!-- Split Matrix -->
-      <div style="margin-top: 20px;">
-        <h3 style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin: 0 0 10px;">
-          Dataset splits
-        </h3>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Split</th>
-                <th style="min-width: 140px;">Progress</th>
-                <th class="num">Pending</th>
-                <th class="num">Leased</th>
-                <th class="num">Done</th>
-                <th class="num">Quarantined</th>
-                <th class="num">Total</th>
-              </tr>
-            </thead>
-            <tbody id="splitBody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="row" style="margin-top:14px; align-items: center; justify-content: space-between; font-size: 12.5px; color: var(--text-secondary);">
-        <div style="display:flex; align-items: center; gap: 8px;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <polyline points="12 6 12 12 16 14"></polyline>
-          </svg>
-          <span id="etaText"></span>
-          <!-- A recipe is a training set: the counts, the ETA, the case browser and the
-               dataset for one of them, or for all. Hidden while there is one. -->
-          <select id="recipeScope" hidden style="font-size:12px;"
-                  title="Filter counts, ETA, cases and dataset by recipe"></select>
-        </div>
-        <div>
-          <span id="expiredText" style="color: var(--warn); font-weight: 500;"></span>
-        </div>
-      </div>
+      <div class="counts" id="stateStats"></div>
+      <div class="splits" id="splitBody"></div>
+      <!-- A recipe is a training set: the counts, the ETA, the case browser and the
+           dataset for one of them, or for all. Hidden while there is one. -->
+      <select id="recipeScope" hidden style="font-size:12px; width:auto; margin-top:12px;"
+              aria-label="Recipe" title="Filter counts, ETA, cases and dataset by recipe"></select>
     </div>
+  </section>
+
+  <section class="panel" id="attentionPanel" hidden>
+    <div class="panel-header"><h2>Needs attention</h2></div>
+    <div class="attention" id="attentionBody"></div>
   </section>
 
   <!-- Workers Panel -->
   <section class="panel" id="workersPanel">
     <div class="panel-header">
       <div class="panel-title-group">
-        <h2>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
-            <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
-            <line x1="6" y1="6" x2="6.01" y2="6"></line>
-            <line x1="6" y1="18" x2="6.01" y2="18"></line>
-          </svg>
-          Worker Fleet
-        </h2>
+        <h2>Fleet</h2>
       </div>
       <div class="panel-title-group">
         <button type="button" class="subtle" id="queuedToggle" hidden
                 title="Queued jobs; included in the count when hidden.">Show queued jobs</button>
-        <span class="chip" id="workerCountBadge">0 known</span>
+        <span class="label-hint" style="font-size:13px" id="workerCountBadge">0 known</span>
       </div>
     </div>
 
@@ -1799,14 +1646,14 @@
       <table id="workersTable">
         <thead id="workersHead">
           <tr>
-            <th>Worker ID</th>
+            <th>Worker</th>
             <th>Host</th>
             <th>Cluster</th>
-            <th>Build</th>
             <th>Status</th>
-            <th>First seen</th>
-            <th>Last seen</th>
             <th>Working on</th>
+            <th>Build</th>
+            <th>Recipes</th>
+            <th>First seen</th>
           </tr>
         </thead>
         <tbody id="workersBody"></tbody>
@@ -1818,17 +1665,9 @@
   <section class="panel" id="casesPanel">
     <div class="panel-header">
       <div class="panel-title-group">
-        <h2>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-            <polyline points="14 2 14 8 20 8"></polyline>
-            <line x1="16" y1="13" x2="8" y2="13"></line>
-            <line x1="16" y1="17" x2="8" y2="17"></line>
-          </svg>
-          Cases
-        </h2>
+        <h2>Cases</h2>
       </div>
-      <span class="label-hint">Select a case for details</span>
+      <span class="label-hint" style="font-size:13px">Select a case for details</span>
     </div>
 
     <!-- Filter Bar -->
@@ -1836,9 +1675,9 @@
       <div class="field" style="min-width: 140px; flex: 1;">
         <label for="caseState">State</label>
         <select id="caseState">
-          <option value="">All States</option>
+          <option value="">All states</option>
           <option value="pending">Pending</option>
-          <option value="leased">Leased</option>
+          <option value="leased">In flight</option>
           <option value="done">Done</option>
           <option value="quarantined">Quarantined</option>
         </select>
@@ -1847,12 +1686,12 @@
       <div class="field" style="min-width: 140px; flex: 1;">
         <label for="caseSplitFilter">Split</label>
         <select id="caseSplitFilter">
-          <option value="">All Splits</option>
+          <option value="">All splits</option>
         </select>
       </div>
 
       <div class="field" style="min-width: 160px; flex: 1;">
-        <label for="caseCityFilter">City Cluster</label>
+        <label for="caseCityFilter">City</label>
         <input type="text" id="caseCityFilter" placeholder="Filter by city..." />
       </div>
 
@@ -1864,7 +1703,7 @@
       </div>
 
       <div class="field" style="min-width: 240px; flex: 2;">
-        <label for="caseId">Jump to Case ID</label>
+        <label for="caseId">Case ID</label>
         <input type="text" id="caseId" placeholder="e.g. v2-4894713a345a4429" />
       </div>
 
@@ -1909,7 +1748,7 @@
             <th>State</th>
             <th>Split</th>
             <th>LCZ</th>
-            <th>City Cluster</th>
+            <th>City</th>
             <th>Recipe</th>
             <th>Attempts</th>
             <th>Progress</th>
@@ -4732,20 +4571,6 @@
     return html;
   }
 
-  /// Stat cards, in the real card's chrome: its label dot and its border are
-  /// drawn for real, only the words and the number are bars.
-  function skelCards(n) {
-    let html = "";
-    for (let i = 0; i < n; i++) {
-      const v = SKEL_VARY[i % SKEL_VARY.length];
-      html += `<div class="stat-card" aria-hidden="true">`
-        + `<div class="label">${skelBar(Math.round(70 * v) + "px")}</div>`
-        + `<div class="value">${skelBar(Math.round(64 * v) + "px")}</div>`
-        + `<div class="subtext">${skelBar(Math.round(110 * v) + "px")}</div></div>`;
-    }
-    return html;
-  }
-
   /// A figure's footprint: the exact box the drawing will occupy.
   function skelFigure(w, h) {
     return skelBar(w + "px", h + "px", "skel-block", "flex:none;");
@@ -4768,7 +4593,7 @@
   // fleet panel slid 38 px down the screen; at 375 px a worker row is 81 px,
   // not 41, and the case table came in 963 px taller than its skeleton.
   // So each answer records what it drew -- how many rows and how tall, how tall
-  // the stat grid and the fleet strip -- and the next first load takes that
+  // the counts, the attention list and the fleet strip -- and the next first load takes that
   // shape when the window is as wide as it was, which is what a reload is. A
   // different width wraps differently and gets the defaults. Measured in
   // headless Chrome at 1920, 1280, 768 and 375 px, at the top of the page and
@@ -5103,7 +4928,9 @@
     // Update Overall Progress Bar
     // Floored, not rounded: 4,998 of 5,000 is 99.9%, and 100 means all of them.
     const pct = totalCases > 0 ? (Math.floor(doneCount * 1000 / totalCases) / 10).toFixed(1) : 0;
-    $("progressPct").textContent = `${pct}% completed (${doneCount.toLocaleString()} / ${totalCases.toLocaleString()})`;
+    $("progressPct").innerHTML = totalCases
+      ? `<b>${doneCount.toLocaleString()}</b> of ${totalCases.toLocaleString()} cases done` : "No cases yet";
+    $("campaignProgressBar").title = `${pct}% done`;
     if (totalCases > 0) {
       const bar = $("campaignProgressBar");
       bar.classList.toggle("no-anim", arriving);
@@ -5116,66 +4943,31 @@
       if (arriving) { void bar.offsetWidth; bar.classList.remove("no-anim"); }
     }
 
-    // KPI Stat cards
+    // Workers waiting in SLURM sit beside the case counts, because they answer the
+    // question those raise and cannot settle: 5,000 pending and 0 in flight reads as a
+    // stalled campaign whether twenty workers are third in a queue or nothing is
+    // scheduled at all. Reported, not observed -- the broker cannot see a scheduler --
+    // so an old report is muted and says how old it is.
+    const queuedCount = (() => {
+      const fl = st.fleet || [];
+      if (!fl.length) return "";
+      const active = fl.filter((f) => !finite(f.age_seconds) || Number(f.age_seconds) <= 86400);
+      const fresh = active.filter((f) => finite(f.age_seconds) && Number(f.age_seconds) <= 900);
+      const q = active.reduce((a, f) => a + (f.queued || 0), 0);
+      const r = fresh.reduce((a, f) => a + (f.running || 0), 0);
+      if (fresh.length) {
+        return `<span title="${r} worker(s) running on ${esc(fresh.map((f) => f.cluster).join(", "))}"><b>${q.toLocaleString()}</b> queued on SLURM</span>`;
+      }
+      const newest = Math.min(...fl.map((f) => finite(f.age_seconds) ? Number(f.age_seconds) : Infinity));
+      const last = isFinite(newest) ? `, last reported ${relTime(Math.floor(Date.now() / 1000) - newest)}` : "";
+      return `<span class="stale">${active.length ? `<b>${q.toLocaleString()}</b> queued on SLURM` : "SLURM queue unknown"}${esc(last)}</span>`;
+    })();
     $("stateStats").innerHTML = `
-      <div class="stat-card total">
-        <div class="label">Total Cases</div>
-        <div class="value">${totalCases.toLocaleString()}</div>
-        <div class="subtext">Entire campaign pool</div>
-      </div>
-      <div class="stat-card done">
-        <div class="label">Done</div>
-        <div class="value">${doneCount.toLocaleString()}</div>
-        <div class="subtext">${pct}% completion rate</div>
-      </div>
-      <div class="stat-card leased">
-        <div class="label">In Flight (Leased)</div>
-        <div class="value">${leasedCount.toLocaleString()}</div>
-        <div class="subtext">Being simulated now</div>
-      </div>
-      <div class="stat-card pending">
-        <div class="label">Pending</div>
-        <div class="value">${pendingCount.toLocaleString()}</div>
-        <div class="subtext">Awaiting claim</div>
-      </div>
-      <div class="stat-card quarantined${quarantinedCount > 0 ? " nonzero" : ""}">
-        <div class="label">Quarantined</div>
-        <div class="value">${quarantinedCount.toLocaleString()}</div>
-        <div class="subtext">Exceeded max attempts</div>
-      </div>
-      <div class="stat-card total">
-        <div class="label">Remaining</div>
-        <div class="value">${(st.remaining ?? 0).toLocaleString()}</div>
-        <div class="subtext">Pending + in-flight</div>
-      </div>
-      ${(() => {
-        // Workers waiting in SLURM. This belongs beside the case counts and not
-        // only in the fleet table, because it answers the question those six
-        // cards raise and cannot settle: 5,000 pending and 0 in flight reads as
-        // a stalled campaign whether twenty workers are third in a queue or
-        // nothing is scheduled at all.
-        //
-        // Reported, not observed -- the broker cannot see a scheduler -- so the
-        // card states its own age and goes muted once stale rather than
-        // presenting an old snapshot as current.
-        const fl = st.fleet || [];
-        const active = fl.filter((f) => !finite(f.age_seconds) || Number(f.age_seconds) <= 86400);
-        const fresh = active.filter((f) => finite(f.age_seconds) && Number(f.age_seconds) <= 900);
-        const q = active.reduce((a, f) => a + (f.queued || 0), 0);
-        const r = fresh.reduce((a, f) => a + (f.running || 0), 0);
-        const newest = fl.length ? Math.min(...fl.map((f) => finite(f.age_seconds) ? Number(f.age_seconds) : Infinity)) : null;
-        const stale = !fresh.length;
-        const sub = !fl.length ? "no cluster is reporting"
-                  // relTime, not minutes: a 15-day-old report read "21354 min ago".
-                  : stale ? (isFinite(newest) ? `no fresh report (last ${relTime(Math.floor(Date.now() / 1000) - newest)})` : "no fresh report")
-                  : `${r} worker(s) running on ${esc(fresh.map((f) => f.cluster).join(", "))}`;
-        return `<div class="stat-card queued${stale ? " nonzero-stale" : ""}">
-          <div class="label">Queued (SLURM)</div>
-          <div class="value"${stale ? ' style="color:var(--text-muted)"' : ""}>${active.length ? q.toLocaleString() : "—"}</div>
-          <div class="subtext">${sub}</div>
-        </div>`;
-      })()}
-    `;
+      <span><i style="background:var(--accent)"></i><b>${doneCount.toLocaleString()}</b> done</span>
+      <span><i style="background:var(--primary)"></i><b>${leasedCount.toLocaleString()}</b> in flight</span>
+      <span><i style="background:var(--pending)"></i><b>${pendingCount.toLocaleString()}</b> pending</span>
+      <span class="${quarantinedCount > 0 ? "alert" : ""}"><i style="background:var(--bad)"></i><b>${quarantinedCount.toLocaleString()}</b> quarantined</span>
+      ${queuedCount}`;
 
     // Splits breakdown
     const splits = {};
@@ -5200,66 +4992,23 @@
     });
     splitSelect.value = currentSplitVal;
 
-    $("splitBody").innerHTML = splitNames.length
-      ? splitNames.map((sp) => {
-          const row = splits[sp];
-          const spDone = row["done"] || 0;
-          const spLeased = row["leased"] || 0;
-          const spPending = row["pending"] || 0;
-          const spQuar = row["quarantined"] || 0;
-          const spTotal = spDone + spLeased + spPending + spQuar;
-          const spPct = spTotal > 0 ? Math.floor(spDone * 100 / spTotal) : 0;
-
-          return `<tr>
-            <td><span class="chip mono">${esc(sp)}</span></td>
-            <td>
-              <div style="display:flex; align-items:center; gap:8px;">
-                <div style="flex:1; height:6px; background:var(--border-subtle); border-radius:999px; overflow:hidden; display:flex;">
-                  <div style="width:${spPct}%; background:var(--accent);"></div>
-                </div>
-                <span style="font-size:11px; font-family:var(--font-mono); color:var(--text-muted); width:32px; text-align:right;">${spPct}%</span>
-              </div>
-            </td>
-            <td class="num">${spPending.toLocaleString()}</td>
-            <td class="num">${spLeased.toLocaleString()}</td>
-            <td class="num" style="font-weight:600;">${spDone.toLocaleString()}</td>
-            <td class="num${spQuar > 0 ? ' alert' : ''}">${spQuar.toLocaleString()}</td>
-            <td class="num" style="font-weight:600;">${spTotal.toLocaleString()}</td>
-          </tr>`;
-        }).join("")
-      : `<tr><td colspan="7" class="empty-state">No split data yet.</td></tr>`;
+    // One split is the whole campaign, which the line above already says.
+    $("splitBody").innerHTML = splitNames.length < 2 ? "" : splitNames.map((sp) => {
+      const n = (state) => splits[sp][state] || 0;
+      const total = n("done") + n("leased") + n("pending") + n("quarantined");
+      return `<span title="${n("leased").toLocaleString()} in flight, ${n("pending").toLocaleString()} pending, ${n("quarantined").toLocaleString()} quarantined">`
+        + `${esc(sp)} ${n("done").toLocaleString()} of ${total.toLocaleString()}</span>`;
+    }).join(" ");
 
     // Velocity & ETA text
     // The rate is a week's (a month's when the week was empty), so "65 done, none
     // today" still has an ETA; only a campaign quiet for 30 days has none.
     $("etaText").textContent = (st.recipe ? String(st.recipe) + ": " : "") + (st.eta_days != null
-      ? `ETA ~${st.eta_days} days · ${st.eta_per_day}/day over ${st.eta_window_days} d`
-      : (doneCount
-          ? `${doneCount.toLocaleString()} done, none in 30 d — ETA unknown`
-          : "No completions yet — ETA unknown"));
+      ? `About ${st.eta_days} ${st.eta_days === 1 ? "day" : "days"} left at ${st.eta_per_day} a day`
+      : (doneCount ? "None finished in 30 days, so no estimate" : "No completions yet, so no estimate"));
+    $("etaText").title = st.eta_days != null ? `The rate of the last ${st.eta_window_days} days` : "";
 
-    if (st.expired_leases > 0) {
-      const seconds = st.expired_lease_release_in_seconds;
-      const releaseIn = seconds == null ? "soon" :
-        (seconds < 60 ? "less than a minute" : (() => {
-          const mins = Math.ceil(seconds / 60);
-          const h = Math.floor(mins / 60), m = mins % 60;
-          return h === 0 ? `${m} min` : (m === 0 ? `${h} h` : `${h} h ${m} min`);
-        })());
-      $("expiredBannerWrap").innerHTML = `
-        <span class="warn-banner">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-            <line x1="12" y1="9" x2="12" y2="13"></line>
-            <line x1="12" y1="17" x2="12.01" y2="17"></line>
-          </svg>
-          ${st.expired_leases} lease(s) expired — will be released in ${releaseIn}
-        </span>`;
-      $("expiredText").textContent = `${st.expired_leases} lease(s) expired — will be released in ${releaseIn}`;
-    } else {
-      $("expiredBannerWrap").innerHTML = "";
-      $("expiredText").textContent = "";
-    }
+    renderAttention(st);
 
     // Scheduler queue, per cluster. This is REPORTED, not observed: the broker
     // cannot see SLURM -- a queued worker has never called it and does not exist
@@ -5288,13 +5037,13 @@
               : `<span>${esc(c.name)}</span>`}
             <span class="fc-right">
               <span class="fc-age" style="color:${c.stale ? "var(--warn)" : "var(--text-muted)"}"
-                    title="${esc(c.age_title)}">${esc(age)}${c.report_stale && c.stale ? " · stale" : ""}</span>
+                    title="${esc(c.age_title)}">${esc(age)}${c.report_stale && c.stale ? ", stale" : ""}</span>
               ${c.report_stale && isAdminNow()
                 ? `<button type="button" class="fc-dismiss" data-fleet-dismiss="${esc(c.report_cluster || c.name)}" title="Dismiss stale report for ${esc(c.name)}" aria-label="Dismiss stale report for ${esc(c.name)}">×</button>`
                 : ""}
             </span></div>
           <div class="fc-nums">
-            <span><span class="fc-n" style="color:var(--primary)">${c.working}</span><span class="fc-lbl">working</span></span>
+            <span><span class="fc-n">${c.working}</span><span class="fc-lbl">working</span></span>
             ${(c.queued === null && !c.has_report) || c.idle
               ? `<span><span class="fc-n">${c.idle}</span><span class="fc-lbl">idle</span></span>` : ""}
             ${c.queued !== null
@@ -5311,9 +5060,9 @@
     }
 
     const WORKER_COLUMNS = [
-    ["Worker ID", "worker_id"], ["Host", "host"], ["Cluster", "cluster"],
-    ["Build", "build"], ["Recipes", "recipes"], ["Status", "last_seen"], ["First seen", "first_seen"], ["Last seen", "last_seen"],
-    ["Working on", "current_case"],
+    ["Worker", "worker_id"], ["Host", "host"], ["Cluster", "cluster"],
+    ["Status", "last_seen"], ["Working on", "current_case"],
+    ["Build", "build"], ["Recipes", "recipes"], ["First seen", "first_seen"],
   ];
 
   /// Sorts the WHOLE fleet: /v1/status hands over every worker seen in 24 h, so
@@ -5368,7 +5117,7 @@
     const workers = sortWorkers(st.workers || []);
     const queued = queuedJobs(st.fleet);
     const shown = showQueued ? queued : [];
-    $("workerCountBadge").textContent = `${workers.length} known` + (queued.length ? ` · ${queued.length} queued` : "");
+    $("workerCountBadge").textContent = `${workers.length} known` + (queued.length ? `, ${queued.length} queued` : "");
     $("queuedToggle").hidden = !queued.length;
     $("queuedToggle").textContent = showQueued ? "Hide queued jobs" : "Show queued jobs";
     if (workers.length || shown.length) {
@@ -5409,16 +5158,13 @@
             </td>
             <td>${w.host ? `<span class="chip mono">${esc(w.host)}</span>` : "—"}${machineLine(w)}</td>
             <td>${w.cluster ? `<button type="button" class="chip chip-open" data-cluster-open="${esc(w.cluster)}" title="${CLUSTER_CHIP_TITLE}">${esc(w.cluster)}</button>` : "—"}</td>
-            <td>${buildCell(w)}</td>
-            <td>${recipesCell(w, st)}</td>
             <td>
               <span class="badge ${cond.cls}" title="${esc(condTitle)}">${esc(cond.label)}</span>
               ${cond.key === "unfit"
-                ? `<div class="worker-unfit" title="${esc(condTitle)}">${esc(firstSentence(w.unfit))}${cond.since ? ` · since ${esc(relTime(cond.since))}` : ""}</div>` : ""}
-              ${w.drain ? `<span class="badge leased" title="${esc(drainTitle(w))}">${w.current_case ? "Draining" : "Drained"}</span>` : ""}
+                ? `<div class="worker-unfit" title="${esc(condTitle)}">${esc(firstSentence(w.unfit))}${cond.since ? `, since ${esc(relTime(cond.since))}` : ""}</div>` : ""}
+              ${w.drain ? `<span class="badge warn" title="${esc(drainTitle(w))}">${w.current_case ? "Draining" : "Drained"}</span>` : ""}
+              <div class="label-hint">${esc(w.last_seen ? relTime(w.last_seen) : "never seen")}</div>
             </td>
-            <td>${relTime(w.first_seen)}</td>
-            <td>${relTime(w.last_seen)}</td>
             <td>${w.current_case
                   ? `<div style="display:flex;flex-direction:column;gap:4px;min-width:150px">`
                     + `<div style="display:flex;align-items:center;gap:6px">`
@@ -5433,21 +5179,23 @@
                     + etaLine(w.current_eta)
                     + `</div>`
                   : "—"}</td>
+            <td>${buildCell(w)}</td>
+            <td>${recipesCell(w, st)}</td>
+            <td>${relTime(w.first_seen)}</td>
           </tr>`;
       }).join("") + shown.map(({ cluster, age, job }) => `
           <tr class="queued-job">
             <td><code class="inline" title="SLURM job ${esc(job.id)}: it calls the broker, and gets a worker row, when it starts">job ${esc(job.id)}</code></td>
             <td>—</td>
             <td>${cluster ? `<button type="button" class="chip chip-open" data-cluster-open="${esc(cluster)}" title="${CLUSTER_CHIP_TITLE}">${esc(cluster)}</button>` : "—"}</td>
-            <td>—</td>
-            <td>—</td>
             <td><span class="badge pending" title="${esc(`SLURM: ${job.state}${job.reason ? ` (${job.reason})` : ""}`)}">Queued</span>
-              <div class="label-hint" style="margin-top:4px">${esc(queueReason(job.reason))}</div></td>
-            <td>${finite(job.submitted_at) ? esc(relTime(Number(job.submitted_at))) : "—"}</td>
-            <td title="when the scheduler was last asked">${age === null ? "—" : esc(`reported ${relTime(Math.floor(Date.now() / 1000) - age)}`)}</td>
+              <div class="label-hint" style="margin-top:4px">${esc(queueReason(job.reason))}${age === null ? "" : esc(`, reported ${relTime(Math.floor(Date.now() / 1000) - age)}`)}</div></td>
             <td>${finite(job.start_at) && Number(job.start_at) > Date.now() / 1000
                   ? `<span class="label-hint" title="the scheduler's own estimate, which moves">starts ~${esc(new Date(Number(job.start_at) * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }))}</span>`
                   : "—"}</td>
+            <td>—</td>
+            <td>—</td>
+            <td>${finite(job.submitted_at) ? esc(relTime(Number(job.submitted_at))) : "—"}</td>
           </tr>`).join("");
     } else {
       $("workersEmpty").style.display = "block";
@@ -5468,7 +5216,8 @@
       pct: $("progressPct").textContent.replace(/\d/g, "0"),
       eta: $("etaText").textContent.replace(/\d/g, "0"),
       cards: Math.round($("stateStats").getBoundingClientRect().height),
-      split: rowsShape($("splitBody")),
+      split: $("splitBody").textContent.replace(/\d/g, "0"),
+      attention: $("attentionPanel").hidden ? 0 : Math.round($("attentionPanel").getBoundingClientRect().height),
       fleet: cards.length ? [cards.length, Math.round(fq.getBoundingClientRect().height)] : null,
       workers: workers.length ? rowsShape($("workersBody")) : null,
     });
@@ -5655,7 +5404,7 @@
     // an ATTRIBUTE value, where a single quote character is enough to break out
     // of the class and add another, and "it comes from an enum" is a property of
     // today's callers rather than of this function.
-    return `<span class="badge ${esc(state)}">${esc(state)}</span>`;
+    return `<span class="badge ${esc(state)}">${state === "leased" ? "in flight" : esc(state)}</span>`;
   }
 
   // "Germany · Munich, Bavaria (0.1 km)". The distance stays in the text because
@@ -7416,7 +7165,7 @@
         ${c.state === "done" && !thermal ? `
         <div class="detail-card" style="margin-bottom:14px;">
           <h3>Wind at pedestrian height
-            <span class="label-hint wf-src" style="font-weight:400; text-transform:none; letter-spacing:0;"></span>
+            <span class="label-hint wf-src" style="font-weight:400;"></span>
           </h3>
           <div class="wf-wrap" tabindex="0" data-case="${esc(c.case_id)}" data-state="${esc(c.state)}"
                data-trees="${metrics && metrics.trees_modelled === true ? "1" : metrics && metrics.trees_modelled === false ? "0" : ""}"
@@ -7574,8 +7323,8 @@
                         since: finite(unfit_since) ? Number(unfit_since) : null };
     if (seen < 300) return { key: "active", label: "Active", cls: "done", since: null };
     if (asked < 1800 && seen > 1800 && !current_case)
-      return { key: "refusing", label: "Not taking cases", cls: "leased", since: finite(last_seen) ? Number(last_seen) : null };
-    return { key: "offline", label: "Offline", cls: "quarantined", since: null };
+      return { key: "refusing", label: "Not taking cases", cls: "warn", since: finite(last_seen) ? Number(last_seen) : null };
+    return { key: "offline", label: "Offline", cls: current_case ? "warn" : "offline", since: null };
   }
 
   /// The jobs a cluster's scheduler holds that have not started (casebroker's POST /v1/fleet,
@@ -7780,7 +7529,7 @@
 
   const CASE_COLUMNS = [
     ["Case ID", "case_id"], ["State", "state"], ["Split", "split"], ["LCZ", "lcz"],
-    ["City Cluster", "city_cluster"], ["Recipe", "recipe"], ["Attempts", "attempts"],
+    ["City", "city_cluster"], ["Recipe", "recipe"], ["Attempts", "attempts"],
     ["Progress", "last_progress"], ["Updated", "updated_at"],
   ];
 
@@ -7823,6 +7572,7 @@
 
     $("casesBody").innerHTML = cases.map((c) => {
       const open = c.case_id === openDetailId;
+      const blank = !(c.state === "leased" ? c.last_progress : c.last_error);   // no Progress line on a phone
       // The list row plus whatever the full record added (spec). Before it
       // lands the panel draws from the row alone, which is every field except
       // the spec -- a blank moment rather than a missing panel.
@@ -7848,8 +7598,8 @@
           <td>${esc(c.lcz || "—")}</td>
           <td>${esc(c.city_cluster || "—")}</td>
           <td>${esc(c.recipe || "—")}</td>
-          <td>${c.attempts} / ${c.max_attempts}</td>
-          <td>${c.state === "leased" ? progressCell(c.last_progress)
+          <td>${c.attempts} of ${c.max_attempts}</td>
+          <td class="${blank ? "none" : ""}">${c.state === "leased" ? progressCell(c.last_progress)
                 : c.last_error
                   ? `<span class="mono" style="font-size:11px;color:var(--bad)" title="${esc(c.last_error)}">`
                     + `${esc(String(c.last_error).split("\n")[0].slice(0, 70))}</span>`
@@ -8868,6 +8618,85 @@
     return m ? m[1] : null;
   }
 
+  /// Where a worker's build stands against its target, for the Build column and the
+  /// attention list. Behind is normal during a rollout; `stuck` is behind for longer
+  /// than a switch at the policy's boundary should take.
+  function buildState(w, r, now) {
+    const want = w.target_build || (r && r.target_build) || null;
+    const behind = !!w.build && !!want && want !== w.build;
+    const since = w.target_build ? w.target_set_at : (r && r.target_since);
+    const apply = (r && r.target_apply) || "case";
+    const limit = (r && r.stuck_after && r.stuck_after[apply]) || 43200;
+    const age = behind && since ? now - since : null;
+    return { want, behind, apply, limit, age, stuck: age != null && age > limit,
+             blocked: !!w.build && !!r && (r.blocked_builds || []).includes(w.build) };
+  }
+
+  /// What somebody should act on, worst first, from what the broker already reports.
+  /// Offline alone is not a problem -- every SLURM job that ends goes offline -- so a
+  /// silent worker is listed only while it holds a case. `go` is where its button leads:
+  /// a worker's id, "cases" or "builds".
+  function attentionItems(st, r, now) {
+    const items = [];
+    const add = (level, title, text, go, worker) => items.push({ level, title, text, go, worker: worker || null });
+    // One line per worker up to three; a whole cluster failing is one line, not forty.
+    const each = (level, found, one, many, text, go) => {
+      if (found.length <= 3) {
+        for (const w of found) add(level, w.worker_id + " " + (typeof one === "function" ? one(w) : one), text(w), go || "worker", w.worker_id);
+      } else {
+        add(level, `${found.length} workers ${many}`,
+            found.slice(0, 3).map((w) => w.worker_id).join(", ") + ` and ${found.length - 3} more`, go || null);
+      }
+    };
+    const workers = st.workers || [];
+    const cond = (key) => workers.filter((w) => workerCondition(w, now).key === key);
+    const build = (test) => workers.filter((w) => test(buildState(w, r, now), w));
+
+    each("bad", cond("unfit"), "cannot run cases", "cannot run cases",
+         (w) => firstSentence(w.unfit) + (finite(w.unfit_since) ? `, since ${relTime(Number(w.unfit_since))}` : ""));
+    const quarantined = (st.by_state || {}).quarantined || 0;
+    if (quarantined) add("bad", quarantined === 1 ? "1 case is quarantined" : `${quarantined.toLocaleString()} cases are quarantined`,
+                         "No machine will try them again unless they are reopened.", "cases");
+    each("bad", workers.filter((w) => w.id_conflict && w.id_conflict_at && now - w.id_conflict_at < 86400),
+         "is used by two nodes", "have an id used by two nodes", () => "Two builds report under this id. Stop the duplicate node.");
+    each("warn", cond("offline").filter((w) => w.current_case && finite(w.last_seen)),
+         (w) => `has not reported for ${ageShort(now - Number(w.last_seen))}`, "hold a case and have stopped reporting",
+         (w) => `It still holds case ${w.current_case}.`);
+    each("warn", cond("refusing"), "is not taking cases", "are not taking cases",
+         () => "It asks what to run but never for a case. Its console says why.");
+    each("warn", workers.filter((w) => w.drain && /^drained by the broker:/.test(w.drain_reason || "")),
+         "was drained automatically", "were drained automatically",
+         (w) => w.drain_reason.replace(/^drained by the broker:\s*/, ""));
+    if (st.expired_leases > 0) {
+      const s = st.expired_lease_release_in_seconds;
+      const mins = Math.ceil(s / 60), h = Math.floor(mins / 60), m = mins % 60;
+      const when = s == null ? "soon" : s < 60 ? "in less than a minute"
+        : "in " + [h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
+      add("warn", st.expired_leases === 1 ? "1 lease has expired" : `${st.expired_leases} leases have expired`,
+          `Released for other machines ${when}.`, null);
+    }
+    each("bad", build((b) => b.blocked), "runs a blocked build", "run a blocked build",
+         (w) => `It gets no new cases on ${w.build}.`, "builds");
+    each("warn", build((b, w) => b.behind && !b.blocked && !!w.update_failed), "could not update", "could not update",
+         (w) => `It went back to ${w.build}.`, "builds");
+    each("warn", build((b, w) => b.stuck && !b.blocked && !w.update_failed), "is stuck on an old build", "are stuck on an old build",
+         (w) => `It runs ${w.build}; the target is ${buildState(w, r, now).want}.`, "builds");
+    return items.sort((a, b) => (a.level === "bad" ? 0 : 1) - (b.level === "bad" ? 0 : 1));
+  }
+
+  function renderAttention(st) {
+    const items = attentionItems(st, lastReleases, Math.floor(Date.now() / 1000));
+    $("attentionPanel").hidden = !items.length;
+    $("attentionBody").innerHTML = items.map((it) => {
+      const button = it.go === "worker" ? `<button type="button" data-worker-open="${esc(it.worker)}">Open worker</button>`
+        : it.go === "cases" ? `<button type="button" data-attention="cases">View cases</button>`
+        // Builds are changed by an operator; for anyone else the tab is locked.
+        : it.go === "builds" && canShare() ? `<button type="button" data-attention="builds">Node builds</button>` : "";
+      return `<div class="att-item${it.level === "bad" ? " bad" : ""}"><div><div class="att-title">${esc(it.title)}</div>`
+        + `<div class="att-text">${esc(it.text)}</div></div>${button}</div>`;
+    }).join("");
+  }
+
   /// A worker's build, and whether it is where it should be. `target_build` on
   /// the worker is a canary override; otherwise the fleet's target applies.
   /// Behind a target, the badge says WHY, from what the broker knows: the node's
@@ -8880,18 +8709,11 @@
       : "";
     if (!w.build) return `<span style="color:var(--text-muted)" title="Build unreported. Update this worker manually to enable managed updates.">undeclared</span>` + conflict;
     const r = lastReleases;
-    const want = w.target_build || (r && r.target_build) || null;
-    const behind = want && want !== w.build;
-    const blocked = r && (r.blocked_builds || []).includes(w.build);
+    const { want, behind, blocked, apply, limit, age, stuck } = buildState(w, r, now);
     let badges = "";
     if (blocked) badges += ` <span class="badge quarantined" title="blocked: this build is on the kill-switch list, so the broker hands it no new cases. Move the node to another build.">blocked</span>`;
     if (w.update_failed) badges += ` <span class="badge quarantined" title="${esc("update failed: the node tried the target build, could not start it and went back to its old one. " + w.update_failed)}">update failed</span>`;
     if (behind) {
-      const since = w.target_build ? w.target_set_at : (r && r.target_since);
-      const apply = (r && r.target_apply) || "case";
-      const limit = (r && r.stuck_after && r.stuck_after[apply]) || 43200;
-      const age = since ? now - since : null;
-      const stuck = age != null && age > limit;
       const noFile = r && w.platform && !(r.releases || []).some((x) => x.build === want && x.platform === w.platform);
       let why;
       if (w.update_failed) why = "it tried this build and rolled back";
@@ -8900,7 +8722,7 @@
       else if (!w.release_asked_at) why = "No update check received. Update this worker manually";
       else why = `it asked ${relTime(w.release_asked_at)} and has not said what it is doing`;
       const how = w.target_build ? "canary target" : "fleet target";
-      badges += ` <span class="badge ${stuck ? "quarantined" : "pending"}" title="${esc(how + ". " + why + (stuck ? ". Stuck: it has been behind for " + ageShort(age) + ", longer than a switch at the \"" + apply + "\" boundary should take (" + ageShort(limit) + "). Look at the reason above" : ". Behind: it runs a different build than its target and will switch at the \"" + apply + "\" boundary"))}">→ ${esc(shortBuild(want))}${age != null ? " · " + esc(ageShort(age)) : ""}${stuck ? " · stuck" : ""}</span>`;
+      badges += ` <span class="badge ${stuck ? "quarantined" : "warn"}" title="${esc(how + ". " + why + (stuck ? ". Stuck: it has been behind for " + ageShort(age) + ", longer than a switch at the \"" + apply + "\" boundary should take (" + ageShort(limit) + "). Look at the reason above" : ". Behind: it runs a different build than its target and will switch at the \"" + apply + "\" boundary"))}">→ ${esc(shortBuild(want))}${age != null ? " · " + esc(ageShort(age)) : ""}${stuck ? " · stuck" : ""}</span>`;
     }
     return `<code class="inline" title="${esc(w.platform || "")}">${esc(shortBuild(w.build))}</code>` + badges + conflict;
   }
@@ -9976,7 +9798,7 @@
                : [w.host, w.cluster, w.platform, w.build]),
       seen.first_seen ? "first seen " + relTime(seen.first_seen) : "", seen.last_seen ? "last seen " + relTime(seen.last_seen) : ""]
       .filter(Boolean).map((x) => `<span class="chip mono">${esc(x)}</span>`).join(" ");
-    const flags = (w.drain ? `<span class="badge leased" title="${esc(drainTitle(w))}">Drained</span> ` : "")
+    const flags = (w.drain ? `<span class="badge warn" title="${esc(drainTitle(w))}">Drained</span> ` : "")
       + (w.unfit ? `<span class="badge quarantined" title="${esc(w.unfit)}">Cannot run cases</span>` : "");
     const chip = (key, label, n) => `<button type="button" class="ghost" data-w-outcome="${esc(key)}"`
       + ` aria-pressed="${workerOutcome === key ? "true" : "false"}"`
@@ -10468,14 +10290,9 @@
   // over that message once a minute would claim the answer was on its way.
   const skelOn = { status: false, workers: false, cases: null };   // cases: null | "refresh" | a request stamp
 
-  // Split, progress, then five counts: the static head's seven columns.
-  const SPLIT_SKEL = [{ w: 52, h: 22.5 }, { w: "100%", h: 6 }, { w: 34, num: true }, { w: 30, num: true },
-                      { w: 38, num: true }, { w: 22, num: true }, { w: 40, num: true }];
-  // WORKER_COLUMNS, in order: id, host, cluster, build, status, first seen,
-  // last seen, working on, done, failed.
-  const WORKER_SKEL = [{ w: 150, h: 24 }, { w: 84, h: 18 }, { w: 64, h: 18 }, { w: 120, h: 20 },
-                       { w: 52, h: 18 }, { w: 44 }, { w: 44 }, { w: 150, h: 20 },
-                       { w: 24, num: true }, { w: 14, num: true }];
+  // WORKER_COLUMNS, in order.
+  const WORKER_SKEL = [{ w: 150, h: 24 }, { w: 84, h: 18 }, { w: 64, h: 18 }, { w: 60, h: 18 },
+                       { w: 150, h: 20 }, { w: 120, h: 20 }, { w: 52, h: 18 }, { w: 44 }];
 
   function statusSkeleton() {
     skelOn.status = true;
@@ -10492,22 +10309,24 @@
     // arrival, as the ETA line below grew from one to three.
     const pct = shapeText("pct");
     $("progressPct").innerHTML = `<span class="sr-only">Loading campaign status…</span>`
-      + (pct ? skelWords(pct) : skelBar("min(220px, 30vw)"));
+      + (pct ? skelWords(pct) : skelBar("min(320px, 60vw)"));
     skelOnto($("campaignProgressBar"), true);
     // Nothing of an earlier campaign shows through: after Connect to another
     // broker these still hold the previous one's (a first load's are empty).
     for (const id of ["progDone", "progLeased", "progPending", "progQuarantined"]) $(id).style.width = "0%";
-    $("expiredText").textContent = "";
-    $("expiredBannerWrap").innerHTML = "";
-    setHtml("stateStats", skelCards(7));
-    // As tall as the grid the last answer drew; the cards stretch to fill it.
+    setHtml("stateStats", [90, 80, 96, 104].map((w) => skelBar(w + "px")).join(""));
+    // As tall as the counts the last answer drew.
     const cards = shapeOf("cards");
     $("stateStats").style.minHeight = cards ? cards + "px" : "";
-    const split = shapeOf("split");
-    setHtml("splitBody", split ? skelTableRows(split[0], SPLIT_SKEL, "", split[1])
-                               : skelTableRows(3, SPLIT_SKEL));
+    const split = shapeText("split");
+    setHtml("splitBody", split ? skelWords(split) : "");
+    // Room for the list the last answer drew, so the fleet under it stays put.
+    const attention = shapeOf("attention");
+    $("attentionPanel").hidden = !attention;
+    $("attentionPanel").style.minHeight = attention ? attention + "px" : "";
+    setHtml("attentionBody", "");
     const eta = shapeText("eta");
-    $("etaText").innerHTML = eta ? skelWords(eta) : skelBar("min(340px, 60vw)");
+    $("etaText").innerHTML = eta ? skelWords(eta) : skelBar("min(200px, 50vw)");
     setBusy($("statusPanel"), true);
   }
 
@@ -10519,8 +10338,10 @@
     skelOnto($("campaignProgressBar"), false);
     setBusy($("statusPanel"), false);
     $("stateStats").style.minHeight = "";
+    $("attentionPanel").style.minHeight = "";
     if (drawn) return;
-    $("progressPct").textContent = "0%";
+    $("attentionPanel").hidden = true;
+    $("progressPct").textContent = "";
     setHtml("stateStats", "");
     setHtml("splitBody", "");
     $("etaText").textContent = "";
@@ -10925,6 +10746,13 @@
     const k = e.target.closest("[data-cluster-open]");
     if (b) openWorker(b.getAttribute("data-worker-open"), "", "worker");
     else if (k) openWorker(k.getAttribute("data-cluster-open"), "", "cluster");
+    const a = e.target.closest("[data-attention]");
+    if (a && a.dataset.attention === "builds") openSettings("machines");
+    else if (a) {
+      applyRoute({ state: "quarantined", recipe: recipeScope }, false);
+      syncRoute();
+      $("casesPanel").scrollIntoView();
+    }
   });
   $("storageBtn").addEventListener("click", () => (storageOpen() ? closeStorage() : openStorage()));
   $("storageClose").addEventListener("click", closeStorage);

@@ -56,9 +56,9 @@ def test_every_remembered_shape_is_one_an_answer_records():
 def test_the_skeletons_take_the_shape_of_the_last_load():
     status, workers, cases = (_body("statusSkeleton"), _body("workersSkeleton"),
                               _body("casesSkeleton"))
-    for key in ("cards", "split"):
+    for key in ("cards", "attention"):
         assert f'shapeOf("{key}")' in status
-    for key in ("pct", "eta"):
+    for key in ("pct", "eta", "split"):
         assert f'shapeText("{key}")' in status
     for key in ("fleet", "workers"):
         assert f'shapeOf("{key}")' in workers
@@ -72,18 +72,19 @@ def test_a_reserved_height_is_given_back_when_its_skeleton_ends():
     the old strip's empty space until the next reload."""
     reserved = re.findall(r"^\s*(\S+)\.style\.minHeight = (?!\"\")", _src(), re.M)
     # A new reservation needs its release added below, and here.
-    assert sorted(reserved) == ['$("stateStats")', "fq"], reserved
+    assert sorted(reserved) == ['$("attentionPanel")', '$("stateStats")', "fq"], reserved
     assert "const fq = $(\"fleetQueue\");" in _body("workersSkeleton")
     assert '$("stateStats").style.minHeight = "";' in _body("statusSkeletonDone")
+    assert '$("attentionPanel").style.minHeight = "";' in _body("statusSkeletonDone")
     assert '$("fleetQueue").style.minHeight = "";' in _body("workersSkeletonDone")
 
 
 def test_the_shape_keeps_no_campaign_figures():
     """Strings are kept where their length decides a width or a wrap. The
-    progress and ETA lines are made of the campaign's counts, so their digits
-    are not kept; the badge says only what /healthz tells anyone."""
+    progress, split and ETA lines are made of the campaign's counts, so their
+    digits are not kept; the badge says only what /healthz tells anyone."""
     fields = _recorded()
-    for key in ("pct", "eta"):
+    for key in ("pct", "eta", "split"):
         assert fields[key].endswith('.replace(/\\d/g, "0")'), f"{key} is stored with its digits"
     assert fields["badge"] == "badge.textContent"
 

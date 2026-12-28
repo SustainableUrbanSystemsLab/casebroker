@@ -168,7 +168,7 @@ console.log(JSON.stringify({
                             "waiting", "waiting", "Licenses"]
     # And where they are drawn: in the Worker Fleet table, after the workers, and counted in its badge.
     assert "const queued = queuedJobs(st.fleet);" in page and 'class="queued-job"' in page
-    assert "queued.length ? ` · ${queued.length} queued`" in page, "hidden or not, the badge still counts them"
+    assert "queued.length ? `, ${queued.length} queued`" in page, "hidden or not, the badge still counts them"
     # Hidden until asked for: a queue of jobs waiting days on their chain is noise beside the workers.
     assert "let showQueued = false;" in page
     assert "const shown = showQueued ? queued : [];" in page
